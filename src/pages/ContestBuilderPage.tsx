@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Banner, Collapsible, Empty, KeyValue, Sheet, Spinner, SportPill, Toggle } from '../components/ui';
 import { createContest, getContest, getPool, updateContest } from '../lib/db';
+import { notifyPeople } from '../lib/push/notify';
 import { buildPlayerPool, listGamesRange, type ProviderGame } from '../lib/providers';
 import { withSpreads } from '../lib/providers/odds';
 import { deriveStatus, earliestStart, formatGameTime, latestStart } from '../lib/engine/contestState';
@@ -322,11 +323,39 @@ export function ContestBuilderPage() {
         notes: notes.trim(),
       };
 
+      /*
+       * Tell the invited people, if they asked to be told. Fired without being
+       * waited on: an invitation that cannot be announced is still a perfectly
+       * good invitation, and nobody should watch a spinner for it.
+       */
+      const announce = async (id: string, people: typeof invites): Promise<void> => {
+        const keys = people.map((invite) => invite.key).filter((key) => key && key !== myKey);
+        if (keys.length === 0) return;
+        try {
+          await notifyPeople(keys, {
+            title: 'You have been invited',
+            body: `${identity?.displayName || 'Someone'} invited you to ${payload.name}`,
+            url: `contest/${id}`,
+            tag: `invite-${id}`,
+          });
+        } catch {
+          // Never let the announcement break the save.
+        }
+      };
+
       if (editing && contestId && existing) {
         await updateContest(contestId, { ...existing, ...payload, id: contestId }, pricing.players);
+        // Only people who were not already on the list: editing a contest should
+        // not re-announce it to everybody who was invited the first time.
+        const already = new Set((existing.invites ?? []).map((invite) => invite.key));
+        void announce(
+          contestId,
+          invites.filter((invite) => !already.has(invite.key)),
+        );
         navigate(`/contest/${contestId}`);
       } else {
         const id = await createContest({ ...payload, players: pricing.players });
+        void announce(id, invites);
         navigate(`/contest/${id}`);
       }
     } catch (e) {

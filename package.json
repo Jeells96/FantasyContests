@@ -19,7 +19,9 @@
     "repair:feed": "esbuild scripts/repair-feed.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/repair-feed.cjs --log-level=error && node scripts/.build/repair-feed.cjs",
     "check:people": "esbuild scripts/people-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/people-check.cjs --log-level=error && node scripts/.build/people-check.cjs",
     "check:contest": "esbuild scripts/contest-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/contest-check.cjs --log-level=error && node scripts/.build/contest-check.cjs",
-    "check:feed": "esbuild scripts/feed-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/feed-check.cjs --log-level=error && node scripts/.build/feed-check.cjs"
+    "check:feed": "esbuild scripts/feed-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/feed-check.cjs --log-level=error && node scripts/.build/feed-check.cjs",
+    "check:push": "esbuild scripts/push-check.ts --bundle --platform=node --format=cjs --target=node20 --external:http_ece --log-level=error --outfile=scripts/.build/push-check.cjs && node scripts/.build/push-check.cjs",
+    "check:sw": "esbuild scripts/sw-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/sw-check.cjs && node scripts/.build/sw-check.cjs"
   },
   "dependencies": {
     "firebase": "^11.0.2",
@@ -33,6 +35,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "esbuild": "^0.24.2",
+    "http_ece": "^1.2.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
   }

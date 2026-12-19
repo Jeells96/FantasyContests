@@ -18,6 +18,7 @@ import { deriveStatus, formatDateTime } from '../lib/engine/contestState';
 import { useLiveContestsSync } from '../hooks/useLiveSync';
 import { rosterSummary } from '../lib/engine/roster';
 import { enteredContests } from '../lib/identity';
+import { NotifyToggle } from '../components/NotifyToggle';
 import { useSession } from '../state/SessionContext';
 import { loadPeople } from '../lib/people';
 import { formatWager } from '../lib/engine/wager';
@@ -176,6 +177,10 @@ export function HomePage() {
         </div>
 
         <JoinByCode uid={uid} known={contests} />
+
+        {/* Only worth offering once they have a name, since that is what an
+            invitation is addressed to. */}
+        {identity ? <NotifyToggle personKey={personKey} /> : null}
 
         {waiting.length > 0 ? (
           <section>

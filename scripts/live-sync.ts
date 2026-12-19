@@ -24,6 +24,8 @@ import {
 } from 'firebase/firestore';
 import { fetchLiveForGames } from '../src/lib/providers/index';
 import { applyLiveResults, mergeScoringLog, poolChunkSignature } from '../src/lib/engine/liveSync';
+import { fetchPlayFeed } from '../src/lib/sleeper/sync';
+import { mergePlayFeed } from '../src/lib/sleeper/feed';
 import { allGamesFinal, deriveStatus, isContestLocked } from '../src/lib/engine/contestState';
 import { buildLeaderboard, toResults } from '../src/lib/engine/leaderboard';
 import type { Contest, ContestPlayer, Entry, Standing } from '../src/types';
@@ -109,6 +111,13 @@ async function syncContest(db: Firestore, contest: Contest): Promise<void> {
   const { games, players, status, lockTime, scoringPlayers, events } = applyLiveResults(contest, pool, live);
   const chunks = await writePool(db, contest.id, players);
 
+  /*
+   * Real plays for the live log. The worker is the better place for this than a
+   * phone — a week of plays is a couple of megabytes for football and more for
+   * basketball — and whatever it writes is what every open page then reads.
+   */
+  const plays = await fetchPlayFeed({ ...contest, games }, players).catch(() => []);
+
   const standingsSnapshot = await getDocs(collection(db, 'contests', contest.id, 'standings'));
   const entrantCount = standingsSnapshot.size;
 
@@ -117,6 +126,7 @@ async function syncContest(db: Firestore, contest: Contest): Promise<void> {
     status,
     entrantCount,
     scoringLog: mergeScoringLog(contest.scoringLog, events),
+    ...(plays.length > 0 ? { playFeed: mergePlayFeed(contest.playFeed, plays) } : {}),
     // Every writer has to move this on. It is what open pages check before
     // running a round of their own, and it is the window each change is traced
     // to a play within — left behind, every round starts looking like a

@@ -13,6 +13,8 @@ import {
 import { allGamesFinal, deriveStatus } from '../lib/engine/contestState';
 import { buildLeaderboard, toResults } from '../lib/engine/leaderboard';
 import { applyLiveResults, mergeScoringLog } from '../lib/engine/liveSync';
+import { fetchPlayFeed } from '../lib/sleeper/sync';
+import { mergePlayFeed } from '../lib/sleeper/feed';
 import { fetchLiveForGames } from '../lib/providers';
 import { useSession } from '../state/SessionContext';
 import type { Contest, ContestPlayer } from '../types';
@@ -74,12 +76,15 @@ export function ContestLivePage() {
       const { games, players: updated, status, scoringPlayers, events } = applyLiveResults(current, pool, live);
 
       const chunks = await writeLivePool(contestId, updated);
+      // Real plays for the live log; a feed that is down costs the narration only.
+      const plays = await fetchPlayFeed({ ...current, games }, updated).catch(() => []);
       const entrants = await countEntrants(contestId).catch(() => current.entrantCount);
       await patchContest(contestId, {
         games,
         status,
         entrantCount: entrants,
         scoringLog: mergeScoringLog(current.scoringLog, events),
+        ...(plays.length > 0 ? { playFeed: mergePlayFeed(current.playFeed, plays) } : {}),
       });
 
       setPlayers(updated);

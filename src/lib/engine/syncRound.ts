@@ -3,6 +3,8 @@ import { deriveStatus } from './contestState';
 import { buildLeaderboard, toResults } from './leaderboard';
 import { applyLiveResults, mergeScoringLog } from './liveSync';
 import { fetchLiveForGames } from '../providers';
+import { fetchPlayFeed } from '../sleeper/sync';
+import { mergePlayFeed } from '../sleeper/feed';
 import type { Contest, ContestPlayer } from '../../types';
 
 /** A sync this recent means another tab already did the work. */
@@ -36,6 +38,14 @@ export async function runSyncRound(contestId: string, force = false): Promise<bo
 
   const { games, players, status, lockTime, events } = applyLiveResults(fresh, pool, live);
   await writeLivePool(contestId, players);
+  /*
+   * The narration comes from real plays, not from the change in a total. It
+   * rides along with the round because only the client that claimed the round
+   * should be pulling a week of plays out of Sleeper; everyone else reads the
+   * result back off the contest. A feed that is down costs the commentary and
+   * nothing else, so this never throws.
+   */
+  const plays = await fetchPlayFeed({ ...fresh, games }, players).catch(() => []);
   await patchContest(contestId, {
     games,
     status,
@@ -43,6 +53,7 @@ export async function runSyncRound(contestId: string, force = false): Promise<bo
     // security rules compare against from it.
     ...(lockTime ? { lockTime } : {}),
     scoringLog: mergeScoringLog(fresh.scoringLog, events),
+    ...(plays.length > 0 ? { playFeed: mergePlayFeed(fresh.playFeed, plays) } : {}),
     lastSyncAt: new Date().toISOString(),
   });
 

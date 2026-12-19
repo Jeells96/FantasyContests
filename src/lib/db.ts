@@ -85,6 +85,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     lastSyncAt: data.lastSyncAt ?? null,
     lastSpreadCheckAt: data.lastSpreadCheckAt ?? null,
     scoringLog: data.scoringLog ?? [],
+    playFeed: data.playFeed ?? [],
     results: data.results ?? undefined,
     playerCount: data.playerCount ?? 0,
     entrantCount: data.entrantCount ?? 0,
@@ -367,6 +368,7 @@ export async function duplicateContest(
     updatedAt: _updated,
     entrantCount: _entrants,
     scoringLog: _log,
+    playFeed: _feed,
     results: _results,
     lastSyncAt: _synced,
     finalizedAt: _finalized,
@@ -383,6 +385,7 @@ export async function duplicateContest(
     status: 'open',
     finalizedAt: null,
     scoringLog: [],
+    playFeed: [],
     lastSyncAt: null,
     // Live points belong to the original; the copy starts from zero.
     players: players.map((player) => ({

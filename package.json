@@ -18,7 +18,8 @@
     "check:mlb": "esbuild scripts/mlb-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/mlb-check.cjs --log-level=error && node scripts/.build/mlb-check.cjs",
     "repair:feed": "esbuild scripts/repair-feed.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/repair-feed.cjs --log-level=error && node scripts/.build/repair-feed.cjs",
     "check:people": "esbuild scripts/people-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/people-check.cjs --log-level=error && node scripts/.build/people-check.cjs",
-    "check:contest": "esbuild scripts/contest-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/contest-check.cjs --log-level=error && node scripts/.build/contest-check.cjs"
+    "check:contest": "esbuild scripts/contest-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/contest-check.cjs --log-level=error && node scripts/.build/contest-check.cjs",
+    "check:feed": "esbuild scripts/feed-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/feed-check.cjs --log-level=error && node scripts/.build/feed-check.cjs"
   },
   "dependencies": {
     "firebase": "^11.0.2",

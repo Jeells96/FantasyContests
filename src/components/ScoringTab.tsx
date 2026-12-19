@@ -5,6 +5,7 @@ import { bestPossibleLineup } from '../lib/engine/optimal';
 import { formatMoney } from '../lib/engine/lineup';
 import { DeltaBadge, Empty, Initials, shortPersonName } from './ui';
 import { PlayerName } from './PlayerName';
+import { PlayFeed } from './PlayFeed';
 
 /**
  * The scoring tab: who is putting up points, who has them, and the best score
@@ -66,6 +67,7 @@ export function ScoringTab({
   );
 
   const log = contest.scoringLog ?? [];
+  const hasPlays = (contest.playFeed?.length ?? 0) > 0;
 
   return (
     <div className="stack">
@@ -129,6 +131,20 @@ export function ScoringTab({
         ) : null}
       </div>
 
+      {/*
+        * The live log reads real plays from the feed. The older point-change
+        * log is kept only for contests that ran before plays were available,
+        * so finished ones still have something to look back at.
+        */}
+      {hasPlays ? (
+        <PlayFeed
+          contest={contest}
+          players={players}
+          owners={owners}
+          locked={locked}
+          onOpenPlayer={onOpenPlayer}
+        />
+      ) : (
       <div className="card card--tight">
         <div className="eyebrow" style={{ marginBottom: 8 }}>
           Scoring feed
@@ -191,6 +207,7 @@ export function ScoringTab({
           </>
         )}
       </div>
+      )}
 
       <div className="card card--tight">
         <div className="row row--between" style={{ marginBottom: 8 }}>

@@ -222,6 +222,54 @@ export interface ContestResultsEntry {
 }
 
 /** One player's points going up, recorded so the scoring feed survives reloads. */
+/** One player's involvement in a play, and what it was worth. */
+export interface FeedPlayPlayer {
+  /** This contest's player id, once the play has been matched to the pool. */
+  playerId: string;
+  playerName: string;
+  teamAbbr: string;
+  headshot?: string;
+  /**
+   * Contest points this single play was worth, or null when the feed attached
+   * no stats to it (a reversed call, usually). Null is shown as a dash rather
+   * than as zero, because the two mean different things.
+   */
+  points: number | null;
+  /** What they did on the play, e.g. "9 rush yd, 1 TD". */
+  statLine?: string;
+}
+
+/**
+ * One real play, as the feed reported it.
+ *
+ * This replaces the old inferred scoring log. Rows are plays, not players, and
+ * every field below is something the feed stated rather than something this app
+ * worked out from a change in a total.
+ */
+export interface FeedPlay {
+  id: string;
+  sport: Sport;
+  /** This contest's game id when the teams could be matched, else the feed's. */
+  gameId: string;
+  /** ISO time the play happened, from the feed. */
+  at: string;
+  /** What happened, in the feed's own words. */
+  description: string;
+  /** "Q3" in football and basketball, "T7" or "B7" in baseball. */
+  period?: string;
+  clock?: string;
+  /** Down and distance, where the sport has them. */
+  situation?: string;
+  /** Where the ball was: "OWN 38", "OPP 12". */
+  spot?: string;
+  redZone?: boolean;
+  /** "KC 17 - 14 BUF", from the play's own moment rather than from now. */
+  scoreLine?: string;
+  /** Set when the feed flagged this as a scoring play. */
+  scoring?: boolean;
+  players: FeedPlayPlayer[];
+}
+
 export interface ScoringLogEntry {
   id: string;
   playerId: string;
@@ -327,6 +375,8 @@ export interface Contest {
   wagerPaid?: string[];
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
+  /** Real plays from the live feed, newest first. */
+  playFeed?: FeedPlay[];
   results?: ContestResultsEntry[];
   playerCount: number;
   entrantCount: number;

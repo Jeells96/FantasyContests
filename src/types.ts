@@ -379,6 +379,8 @@ export interface Contest {
   settlementKeys?: string[];
   /** When the result was announced; set once so it is never sent twice. */
   announcedAt?: string | null;
+  /** Set when every debt on this contest was wiped by the admin. */
+  wagerForgiven?: boolean;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */

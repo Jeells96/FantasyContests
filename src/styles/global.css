@@ -3616,3 +3616,26 @@ input::-webkit-date-and-time-value {
 .admin-contest .btn {
   flex: none;
 }
+
+/* ------------------------------------------------------------ invitation -- */
+.invite__value {
+  flex: none;
+  max-width: 60%;
+  text-align: right;
+  font-weight: 700;
+  font-size: 14px;
+}
+.invite__value--faint {
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.invite__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.btn--lg {
+  min-height: 50px;
+  font-size: 16px;
+}

@@ -5,7 +5,6 @@ import { ContestCard, CompletedContestRow } from '../components/ContestCard';
 import { Banner, Spinner } from '../components/ui';
 import {
   countEntrants,
-  declineInvitation,
   findContestByJoinCode,
   getMyEntry,
   joinContest,
@@ -194,7 +193,7 @@ export function HomePage() {
             <>
               <div className="clist__label">Invited</div>
               {waiting.map((contest) => (
-                <Invitation key={contest.id} contest={contest} uid={uid} myKey={personKey} />
+                <Invitation key={contest.id} contest={contest} myKey={personKey} />
               ))}
               {upcoming.length > 0 ? <div className="clist__label">Your contests</div> : null}
             </>
@@ -253,7 +252,7 @@ function JoinByCode({ uid, myKey, known }: { uid: string; myKey: string; known: 
       // Already a member: skip the write and just open it.
       const mine = known?.find((contest) => contest.joinCode === code);
       if (mine) {
-        navigate(`/contest/${mine.id}`);
+        navigate(`/contest/${mine.id}`, { state: { accepted: true } });
         return;
       }
       const contest = await findContestByJoinCode(code);
@@ -266,7 +265,7 @@ function JoinByCode({ uid, myKey, known }: { uid: string; myKey: string; known: 
       void joinContest(contest.id, uid);
       // A code puts you in the contest's group, so its invites reach you too.
       void adoptContestGroup(contest, myKey);
-      navigate(`/contest/${contest.id}`);
+      navigate(`/contest/${contest.id}`, { state: { accepted: true } });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not join that contest');
     } finally {
@@ -298,16 +297,14 @@ function JoinByCode({ uid, myKey, known }: { uid: string; myKey: string; known: 
   );
 }
 
-/** A contest waiting for this name, joinable without a code. */
-function Invitation({ contest, uid, myKey }: { contest: Contest; uid: string; myKey: string }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+/** A contest waiting for this name. Tapping it opens the invite to accept or decline. */
+function Invitation({ contest, myKey }: { contest: Contest; myKey: string }) {
   // Named personally, or simply in the same circle. Saying "invited you" for a
   // contest nobody invited them to is a small lie that reads as a bug.
   const named = Boolean(myKey && (contest.inviteKeys ?? []).includes(myKey));
 
   return (
-    <div className="crow crow--invite">
+    <Link to={`/invite/${contest.id}`} className="crow crow--invite">
       <span className="crow__main">
         <span className="crow__name">{contest.name}</span>
         <span className="crow__meta">
@@ -316,33 +313,8 @@ function Invitation({ contest, uid, myKey }: { contest: Contest; uid: string; my
         </span>
       </span>
       <span className="crow__actions">
-        <button
-          type="button"
-          className="btn btn--sm btn--ghost"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            // Only off the invitation list: their code still works if they
-            // change their mind.
-            void declineInvitation(contest.id, uid);
-          }}
-        >
-          Decline
-        </button>
-        <button
-          type="button"
-          className="btn btn--sm btn--primary"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            // The write syncs on its own; opening the contest need not wait.
-            void joinContest(contest.id, uid);
-            navigate(`/contest/${contest.id}`);
-          }}
-        >
-          Join
-        </button>
+        <span className="btn btn--sm btn--primary">View</span>
       </span>
-    </div>
+    </Link>
   );
 }

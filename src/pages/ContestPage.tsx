@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { JoinCode } from '../components/JoinCode';
 import { adoptContestGroup } from '../lib/catchUp';
 import { OwnerControls } from '../components/OwnerControls';
@@ -87,6 +87,7 @@ export function ContestPage() {
   const [teamName, setTeamName] = useState<string>('');
   const picksRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useSearchParams();
+  const location = useLocation();
 
   /*
    * Adopt the saved entry once, then let local edits stand.
@@ -330,6 +331,22 @@ export function ContestPage() {
         {data.loading ? <Spinner label="Loading contest…" /> : <Empty title="Contest not found" />}
       </main>
     );
+  }
+
+  // Someone not in an open contest has been invited to it, not entered: an
+  // old notification or a pasted link goes to the invite to accept or decline.
+  // A share link (?j=) or an invite just accepted is already a yes.
+  const accepted = (location.state as { accepted?: boolean } | null)?.accepted === true;
+  if (
+    status === 'open' &&
+    !accepted &&
+    !query.get('j') &&
+    !myEntry &&
+    !isAdmin &&
+    contest.ownerId !== uid &&
+    !contest.members.includes(uid)
+  ) {
+    return <Navigate to={`/invite/${contest.id}`} replace />;
   }
 
   const usedPlayerIds = new Set(lineup.map((line) => line.playerId));

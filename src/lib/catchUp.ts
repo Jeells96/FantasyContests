@@ -61,7 +61,7 @@ export async function catchUpNewMember(
       {
         title: 'You have been invited',
         body: `${contest.ownerName || 'Someone'} invited you to ${contest.name}`,
-        url: `contest/${contest.id}`,
+        url: `invite/${contest.id}`,
         tag: `invite-${contest.id}`,
       },
       { kind: 'invite', from },
@@ -82,7 +82,7 @@ export async function catchUpNewMember(
         {
           title: 'You have been invited',
           body: `${person.displayName} invited you to ${contest.name}`,
-          url: `contest/${contest.id}`,
+          url: `invite/${contest.id}`,
           tag: `invite-${contest.id}`,
         },
         { kind: 'invite', from: person.key },

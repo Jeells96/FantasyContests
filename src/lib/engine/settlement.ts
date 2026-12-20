@@ -72,6 +72,7 @@ interface SettledContest {
   name: string;
   settlement?: Settlement | null;
   wagerPaid?: string[];
+  wagerForgiven?: boolean;
   lockTime: string;
   finalizedAt?: string | null;
 }
@@ -88,7 +89,7 @@ export function debtsFor(
   const iOwe: Debt[] = [];
   for (const contest of contests) {
     const s = contest.settlement;
-    if (!s) continue;
+    if (!s || contest.wagerForgiven) continue;
     const paid = new Set(contest.wagerPaid ?? []);
     const at = contest.finalizedAt || contest.lockTime;
     if (isMe(s.winner, uid, key)) {

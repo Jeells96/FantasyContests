@@ -64,6 +64,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     settlement: data.settlement ?? null,
     settlementKeys: Array.isArray(data.settlementKeys) ? data.settlementKeys : [],
     announcedAt: data.announcedAt ?? null,
+    wagerForgiven: data.wagerForgiven === true,
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],
     sports: data.sports ?? [],
@@ -379,6 +380,7 @@ export async function duplicateContest(
     settlement: _settlement,
     settlementKeys: _settlementKeys,
     announcedAt: _announced,
+    wagerForgiven: _forgiven,
     lastSyncAt: _synced,
     finalizedAt: _finalized,
     ...rest

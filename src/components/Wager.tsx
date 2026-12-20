@@ -101,6 +101,16 @@ export function WagerSettlement({
   onTogglePaid: (payerUid: string, paid: boolean) => void;
 }) {
   if (!contest.wager) return null;
+  if (contest.wagerForgiven) {
+    return (
+      <div className="card">
+        <div className="section-title">
+          <h2 style={{ fontSize: 15 }}>Money</h2>
+        </div>
+        <p className="tiny muted" style={{ margin: 0 }}>All debts on this contest were forgiven. Nobody owes anything.</p>
+      </div>
+    );
+  }
   const inById = new Map(standings.map((row) => [row.uid, row.wagerIn === true]));
   /*
    * The pot goes to the best finish among the people who put money in, which

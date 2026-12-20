@@ -71,7 +71,8 @@ export function ContestBuilderPage() {
   const [query] = useSearchParams();
   const [step, setStep] = useState(() => {
     const asked = Number(query.get('step'));
-    if (asked >= 1 && asked <= 4) return asked;
+    // Step 2 (players) is gone: the pool builds itself on the way to the rules.
+    if (asked >= 1 && asked <= 4) return asked === 2 ? 3 : asked;
     return editing ? 3 : 1;
   });
   const [sports, setSports] = useState<Sport[]>(['nfl']);
@@ -89,6 +90,8 @@ export function ContestBuilderPage() {
    */
   const [picked, setPicked] = useState<ProviderGame[]>([]);
   const [pool, setPool] = useState<PoolPlayer[]>([]);
+  /** Which games the pool was built from, so it is rebuilt only when they change. */
+  const [poolFor, setPoolFor] = useState('');
   const [rosterSlots, setRosterSlots] = useState<RosterSlot[]>(buildDefaultRoster(['nfl']));
   const [scoring, setScoring] = useState<ContestScoring>(defaultScoringFor(['nfl']));
   const [gameWinnerEnabled, setGameWinnerEnabled] = useState(true);
@@ -119,6 +122,7 @@ export function ContestBuilderPage() {
     [picked],
   );
   const selectedIds = useMemo(() => new Set(picked.map((game) => game.id)), [picked]);
+  const gamesKey = useMemo(() => selectedGames.map((game) => `${game.sport}:${game.id}`).join(','), [selectedGames]);
 
   /** How many separate days the slate spans, as the person's calendar sees it. */
   const pickedDays = useMemo(
@@ -187,6 +191,7 @@ export function ContestBuilderPage() {
         setAvailable(contest.games);
         setPicked(contest.games);
         setPool(players.map(toPoolPlayer));
+        setPoolFor(contest.games.map((game) => `${game.sport}:${game.id}`).join(','));
         setRosterSlots(contest.rosterSlots);
         setScoring(contest.scoring);
         setGameWinnerEnabled(contest.gameWinner.enabled);
@@ -239,8 +244,17 @@ export function ContestBuilderPage() {
   }, [editing, loadGames]);
 
   /* ------------------------------------------------------------ player pool --- */
+  /**
+   * Leave the games step. The player pool is built from the games on the way
+   * out, and only rebuilt when the games have changed since — rebuilding resets
+   * the rules to fit the new pool.
+   */
   async function buildPool() {
     if (selectedGames.length === 0) return;
+    if (pool.length > 0 && poolFor === gamesKey) {
+      setStep(3);
+      return;
+    }
     setBuildingPool(true);
     setError(null);
     setProgress('Starting…');
@@ -254,6 +268,7 @@ export function ContestBuilderPage() {
         return;
       }
       setPool(players);
+      setPoolFor(gamesKey);
       const sportsInPool = Array.from(new Set(players.map((p) => p.sport)));
       setRosterSlots(defaults.rosterSpots > 0 ? openRoster(defaults.rosterSpots) : buildDefaultRoster(sportsInPool));
       setScoring(defaultScoringFor(sportsInPool));
@@ -367,7 +382,7 @@ export function ContestBuilderPage() {
             {
               title: 'You have been invited',
               body: `${identity?.displayName || 'Someone'} invited you to ${payload.name}`,
-              url: `contest/${id}`,
+              url: `invite/${id}`,
               tag: `invite-${id}`,
             },
             { kind: 'invite', from: myKey },
@@ -456,13 +471,19 @@ export function ContestBuilderPage() {
         <h1 className="contest-title">{editing ? 'Edit contest' : 'New contest'}</h1>
 
         <div className="tabs">
-          {['Games', 'Players', 'Rules', 'Publish'].map((label, index) => (
+          {(
+            [
+              ['Games', 1],
+              ['Rules', 3],
+              ['Publish', 4],
+            ] as const
+          ).map(([label, target]) => (
             <button
               key={label}
               type="button"
-              className={`tab${step === index + 1 ? ' tab--active' : ''}`}
-              onClick={() => setStep(index + 1)}
-              disabled={index + 1 > 1 && pool.length === 0 && index + 1 !== 2}
+              className={`tab${step === target ? ' tab--active' : ''}`}
+              onClick={() => (target === 1 ? setStep(1) : poolFor === gamesKey ? setStep(target) : void buildPool())}
+              disabled={buildingPool || (target > 1 && selectedGames.length === 0)}
             >
               {label}
             </button>
@@ -475,7 +496,7 @@ export function ContestBuilderPage() {
           */}
         <div className="stepnav">
           {step > 1 ? (
-            <button type="button" className="btn stepnav__back" onClick={() => setStep(step - 1)}>
+            <button type="button" className="btn stepnav__back" onClick={() => setStep(step === 3 ? 1 : step - 1)}>
               Back
             </button>
           ) : null}
@@ -483,29 +504,17 @@ export function ContestBuilderPage() {
             <button
               type="button"
               className="btn btn--primary stepnav__go"
-              disabled={selectedGames.length === 0}
-              onClick={() => setStep(2)}
+              disabled={selectedGames.length === 0 || buildingPool}
+              onClick={() => void buildPool()}
             >
-              {selectedGames.length === 0
-                ? 'Pick games to continue'
-                : `Continue with ${selectedGames.length} game${selectedGames.length === 1 ? '' : 's'}`}
+              {buildingPool ? (
+                <span className="spinner" />
+              ) : selectedGames.length === 0 ? (
+                'Pick games to continue'
+              ) : (
+                `Continue with ${selectedGames.length} game${selectedGames.length === 1 ? '' : 's'}`
+              )}
             </button>
-          ) : null}
-          {step === 2 ? (
-            pool.length > 0 && !buildingPool ? (
-              <button type="button" className="btn btn--primary stepnav__go" onClick={() => setStep(3)}>
-                Continue to rules
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn--primary stepnav__go"
-                onClick={() => void buildPool()}
-                disabled={buildingPool || selectedGames.length === 0}
-              >
-                {buildingPool ? <span className="spinner" /> : 'Build player pool'}
-              </button>
-            )
           ) : null}
           {step === 3 ? (
             <button
@@ -538,6 +547,7 @@ export function ContestBuilderPage() {
         </div>
 
         {error ? <Banner tone="bad">{error}</Banner> : null}
+        {buildingPool ? <p className="tiny faint" style={{ margin: 0 }}>Getting players ready: {progress}</p> : null}
 
         {step === 1 ? (
           <div className="stack">
@@ -677,58 +687,10 @@ export function ContestBuilderPage() {
           </div>
         ) : null}
 
-        {step === 2 ? (
-          <div className="stack">
-            <div className="card">
-              <div className="eyebrow" style={{ marginBottom: 8 }}>
-                Automatic player pool
-              </div>
-              <p className="tiny muted" style={{ marginTop: 0 }}>
-                Pulls every player in the selected games with their team, position, opponent, headshot, season
-                production and recent form, then prices them against each other.
-              </p>
-              <div className="row row--wrap" style={{ gap: 6, marginBottom: 12 }}>
-                {selectedGames.map((game) => (
-                  <span className="pill" key={game.id}>
-                    {game.shortName}
-                  </span>
-                ))}
-              </div>
-              {pool.length > 0 && !buildingPool ? (
-                <button type="button" className="linkbtn" onClick={() => void buildPool()}>
-                  Rebuild player pool
-                </button>
-              ) : null}
-              {buildingPool ? (
-                <p className="tiny faint" style={{ marginBottom: 0, marginTop: 10 }}>
-                  {progress}
-                </p>
-              ) : null}
-            </div>
-
-            {pool.length > 0 ? (
-              <div className="card">
-                <KeyValue label="Players in pool" value={pool.length} />
-                {Array.from(new Set(pool.map((p) => p.sport))).map((sport) => (
-                  <KeyValue
-                    key={sport}
-                    label={`${SPORT_LABELS[sport]} players`}
-                    value={pool.filter((p) => p.sport === sport).length}
-                  />
-                ))}
-                <KeyValue
-                  label="With recent form"
-                  value={pool.filter((p) => p.recentStats).length}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
         {step === 3 ? (
           <div className="stack">
             {pool.length === 0 ? (
-              <Empty title="No player pool yet" hint="Build the pool in step 2 first." />
+              <Empty title="No players yet" hint="Pick games first; the players come from them." />
             ) : null}
 
             <RosterEditor slots={rosterSlots} sports={sports} onChange={setRosterSlots} />

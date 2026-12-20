@@ -8,6 +8,7 @@ import { InboxPage } from './pages/InboxPage';
 import { useInbox } from './hooks/useInbox';
 import { useBank } from './hooks/useBank';
 import { BankPage } from './pages/BankPage';
+import { InvitePage } from './pages/InvitePage';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
 import { useEffect, useState } from 'react';
@@ -108,6 +109,7 @@ function InstalledApp() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/new" element={<ContestBuilderPage />} />
+        <Route path="/invite/:contestId" element={<InvitePage />} />
         <Route path="/contest/:contestId" element={<ContestPage />} />
         <Route path="/contest/:contestId/edit" element={<ContestBuilderPage />} />
         <Route path="/contest/:contestId/live" element={<ContestLivePage />} />

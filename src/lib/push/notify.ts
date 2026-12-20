@@ -96,7 +96,10 @@ async function worker(): Promise<ServiceWorkerRegistration> {
   if (registration) return registration;
   // Registered under the app's own base so it also works from a subpath on
   // GitHub Pages, where the site is not at the root of the domain.
-  const base = import.meta.env.BASE_URL || '/';
+  // Read through a fallback: this module is also bundled into Node scripts,
+  // where import.meta.env does not exist.
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  const base = env.BASE_URL || '/';
   registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
   await navigator.serviceWorker.ready;
   return registration;

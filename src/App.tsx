@@ -3,6 +3,7 @@ import { NameGate } from './components/NameGate';
 import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './components/Icons';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { NotifyPrompt } from './components/NotifyPrompt';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
 import { useEffect, useState } from 'react';
@@ -41,7 +42,7 @@ export function App() {
 }
 
 function InstalledApp() {
-  const { identity, saveName, ready } = useSession();
+  const { identity, saveName, ready, personKey } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const inAdmin = location.pathname.startsWith('/admin');
@@ -131,6 +132,9 @@ function InstalledApp() {
 
       {/* Name is required to play, but the settings area does not need one. */}
       {!identity && !inAdmin ? <NameGate onSave={saveName} /> : null}
+
+      {/* Once there is a name to address notifications to, offer them, once. */}
+      {identity && ready ? <NotifyPrompt personKey={personKey} /> : null}
     </div>
   );
 }

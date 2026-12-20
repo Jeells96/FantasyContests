@@ -7,6 +7,7 @@ import { inviteAllowed, recipientsFor } from '../src/lib/push/policy';
 import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import type { Person } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
+import { planInbox, readInbox, type InboxItem } from '../src/lib/push/inboxPlan';
 
 let pass = 0;
 const failures: string[] = [];
@@ -153,6 +154,37 @@ void (async () => {
   sent.length = 0;
   const again = await catchUpNewMember(samAssigned, 'family', { ...directory, [sam.key]: samAssigned }, deps);
   check('a second run sends nothing twice', again.received === 0 && again.sent === 0 && sent.length === 0, JSON.stringify(again));
+
+  /* ------------------------------------------------------------- history -- */
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 20, 18, minutes)).toISOString();
+  const note = (id: string, minutes: number, tag?: string): InboxItem => ({
+    id, title: `t${id}`, body: `b${id}`, kind: 'admin', at: at(minutes), ...(tag ? { tag } : {}),
+  });
+
+  const first = planInbox({}, [note('a', 1)]);
+  check('a notification is recorded', Object.keys(first.set).join() === 'a' && first.remove.length === 0);
+
+  const collapse = planInbox({ a: note('a', 1, 'new-player-x') }, [note('b', 2, 'new-player-x'), note('c', 3, 'new-player-x')]);
+  check(
+    'repeats with one tag become one entry, the newest',
+    Object.keys(collapse.set).join() === 'c' && collapse.remove.sort().join() === 'a,b',
+    JSON.stringify(collapse),
+  );
+
+  const retry = planInbox({ a: note('a', 1) }, [note('a', 1)]);
+  check('a retried notification is recorded once', Object.keys(retry.set).join() === 'a' && retry.remove.length === 0);
+
+  const full = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`o${i}`, note(`o${i}`, i)]));
+  const capped = planInbox(full, [note('new', 59)]);
+  check('history keeps the newest 50', capped.remove.join() === 'o0' && Boolean(capped.set.new), JSON.stringify(capped.remove));
+
+  const different = planInbox({ a: note('a', 1, 'invite-1') }, [note('b', 2, 'invite-2')]);
+  check('different tags are kept apart', different.remove.length === 0);
+
+  const items = { a: note('a', 1), b: note('b', 5), c: note('c', 9) };
+  check('everything is unread before the first look', readInbox(items, null).unread === 3);
+  check('only what arrived after the last look is unread', readInbox(items, at(5)).unread === 1);
+  check('newest first', readInbox(items, null).items.map((i) => i.id).join() === 'c,b,a');
 
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {

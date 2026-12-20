@@ -4,6 +4,8 @@ import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './compo
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { NotifyPrompt } from './components/NotifyPrompt';
+import { InboxPage } from './pages/InboxPage';
+import { useInbox } from './hooks/useInbox';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
 import { useEffect, useState } from 'react';
@@ -48,6 +50,18 @@ function InstalledApp() {
   const inAdmin = location.pathname.startsWith('/admin');
   const topLevel = TOP_LEVEL.has(location.pathname);
   const base = import.meta.env.BASE_URL || '/';
+  const { unread } = useInbox(personKey);
+
+  // The number on the Home Screen icon is how many notifications are unread
+  // in the app, so it means the same thing outside the app as inside it.
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (unread > 0) nav.setAppBadge?.(unread).catch(() => undefined);
+    else nav.clearAppBadge?.().catch(() => undefined);
+  }, [unread]);
 
   // A link opened in the browser before installing: go where it was going.
   useEffect(() => {
@@ -95,6 +109,7 @@ function InstalledApp() {
         <Route path="/contest/:contestId/live" element={<ContestLivePage />} />
         <Route path="/me" element={<ProfilePage />} />
         <Route path="/me/notifications" element={<NotificationsPage />} />
+        <Route path="/me/inbox" element={<InboxPage />} />
         <Route path="/admin" element={<AdminPage />} />
         {/* Where contest management used to live. */}
         <Route path="/admin/new" element={<Navigate to="/new" replace />} />
@@ -124,7 +139,10 @@ function InstalledApp() {
             Create
           </NavLink>
           <NavLink to="/me" className={({ isActive }) => `tabbar__item${isActive ? ' tabbar__item--on' : ''}`}>
-            <PersonIcon />
+            <span className="tabbar__icon">
+              <PersonIcon />
+              {unread > 0 ? <span className="tabbar__dot" aria-label={`${unread} unread`} /> : null}
+            </span>
             Profile
           </NavLink>
         </nav>

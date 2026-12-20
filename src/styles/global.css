@@ -3396,3 +3396,61 @@ input::-webkit-date-and-time-value {
 .lb-name--row .wager-mark {
   margin-left: 0;
 }
+
+/* --------------------------------------------------------------- history -- */
+.settings-label--row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.settings-label__link {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--accent);
+}
+
+.inbox__row {
+  align-items: flex-start;
+}
+
+.inbox__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+
+.inbox__dot--on {
+  background: var(--accent);
+}
+
+.inbox__title {
+  display: block;
+  font-weight: 600;
+}
+
+.inbox__when {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.tabbar__icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.tabbar__dot {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-elev);
+}

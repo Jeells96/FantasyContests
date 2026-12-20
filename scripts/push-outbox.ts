@@ -17,6 +17,7 @@ import { initializeApp } from 'firebase/app';
 import { deleteField, doc, getDoc, initializeFirestore, setDoc } from 'firebase/firestore';
 import { sendPush, type PushSubscriptionRecord } from '../src/lib/push/webpush';
 import { recipientsFor } from '../src/lib/push/policy';
+import { inboxDocId, planInbox, type InboxItem } from '../src/lib/push/inboxPlan';
 
 const app = initializeApp({
   apiKey: 'AIzaSyBQzn4hcka-PM4Ns7OO22p7OgvQ4iQ4do8', authDomain: 'stocks-b13c5.firebaseapp.com',
@@ -65,6 +66,8 @@ void (async () => {
   if (ids.length === 0) process.exit(0);
 
   const handled: string[] = [];
+  /** personKey -> what to add to their in-app history. */
+  const history = new Map<string, InboxItem[]>();
   const gone: { key: string; deviceId: string }[] = [];
   let delivered = 0;
   let failed = 0;
@@ -86,6 +89,22 @@ void (async () => {
     };
     const kind = item.kind ?? (item.tag === 'test' ? 'test' : 'invite');
     const allowed = recipientsFor(kind, people, prefs, item.from, item.to ?? []);
+    // Recorded for everyone it is meant for, phone subscribed or not, so the
+    // app can always show what a badge was about.
+    for (const key of allowed) {
+      history.set(key, [
+        ...(history.get(key) ?? []),
+        {
+          id,
+          title: item.title,
+          body: item.body,
+          ...(item.url ? { url: item.url } : {}),
+          kind,
+          ...(item.tag ? { tag: item.tag } : {}),
+          at: item.createdAt,
+        },
+      ]);
+    }
     const skipped = (item.to ?? []).length - allowed.length;
     const targets = allowed.flatMap((key) =>
       Object.values(subs[key] ?? {})
@@ -115,6 +134,19 @@ void (async () => {
       }
     }
     if (!retry) handled.push(id);
+  }
+
+  if (!dry) {
+    for (const [key, arriving] of history) {
+      const ref = doc(db, 'config', inboxDocId(key));
+      const existing = ((await getDoc(ref)).data()?.items ?? {}) as Record<string, InboxItem | null>;
+      const { set, remove } = planInbox(existing, arriving);
+      await setDoc(
+        ref,
+        { items: { ...set, ...Object.fromEntries(remove.map((id) => [id, deleteField()])) } },
+        { merge: true },
+      );
+    }
   }
 
   if (!dry && handled.length > 0) {

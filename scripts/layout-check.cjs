@@ -15,11 +15,10 @@
  * chrome but not the lists.
  */
 const { chromium } = require('playwright');
-const BASE = BASE_URL;
 // A device id to view real contests through, passed in rather than committed:
 // a device id is what grants access to that person's entries.
 const DEVICE = process.env.LAYOUT_DEVICE || 'layout-check-device';
-const BASE_URL = process.env.LAYOUT_URL || 'http://localhost:4330';
+const BASE = process.env.LAYOUT_URL || 'http://localhost:4330';
 const WIDTHS = [320, 375, 390, 430];
 // [label, path, optional clicks in order]
 const SCREENS = [
@@ -34,6 +33,7 @@ const SCREENS = [
   ['admin', '/admin', []],
   ['notifications', '/me/notifications', []],
   ['notifications-open', '/me/notifications', ['Allow invites from']],
+  ['inbox', '/me/inbox', []],
 ];
 
 const findOverflow = () => {
@@ -77,6 +77,7 @@ const findOverflow = () => {
       });
       await ctx.addInitScript((id) => {
         localStorage.setItem('fantasycontests.device.v1', id);
+        localStorage.setItem('fantasycontests.notifyAsked.v1', '1');
         localStorage.setItem('fantasycontests.identity.v1', JSON.stringify({ firstName: 'Jaren', lastName: 'Eells', displayName: 'Jaren Eells', savedAt: new Date().toISOString() }));
         // Pretend to be opened from the Home Screen, as the app now requires.
         const real = window.matchMedia.bind(window);

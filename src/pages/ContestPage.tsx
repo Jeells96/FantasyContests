@@ -14,7 +14,8 @@ import { markPaid } from '../lib/bank';
 import { phasesByGame } from '../lib/engine/phase';
 import { SalaryBar } from '../components/SalaryBar';
 import { ScoreOverlay } from '../components/ScoreOverlay';
-import { Banner, Empty, KeyValue, Spinner, SportPill, StatusPill, Toast } from '../components/ui';
+import { announceEntry } from '../lib/entryNews';
+import { Banner, Empty, KeyValue, Sheet, Spinner, SportPill, StatusPill, Toast } from '../components/ui';
 import { useContestData } from '../hooks/useContestData';
 import { useScoringEvents } from '../hooks/useScoringEvents';
 import { usePointDeltas } from '../hooks/usePointDeltas';
@@ -83,6 +84,10 @@ export function ContestPage() {
     return () => window.clearTimeout(timer);
   }, [toast]);
   const [saving, setSaving] = useState(false);
+  /** Said yes to going on without a captain, so it is not asked again. */
+  const [noCaptainOk, setNoCaptainOk] = useState(false);
+  /** What to do once they answer the no-captain question; set while it is open. */
+  const [captainAsk, setCaptainAsk] = useState<(() => void) | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [teamName, setTeamName] = useState<string>('');
   const picksRef = useRef<HTMLDivElement | null>(null);
@@ -202,6 +207,16 @@ export function ContestPage() {
     [contest?.gameWinner.enabled, contest?.wager],
   );
   const [entryStep, setEntryStep] = useState<EntryStep>('roster');
+  // Each step starts at the top of the page (the spreads, the money question),
+  // so moving to one brings the page up to meet it.
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [entryStep]);
   useEffect(() => {
     if (!steps.includes(entryStep)) setEntryStep('roster');
   }, [steps, entryStep]);
@@ -494,6 +509,8 @@ export function ContestPage() {
         ),
       });
       markEntered(contest.id);
+      // A first lineup is news to everyone already in; an edit is not.
+      if (!myEntry) void announceEntry(contest, uid, personKey, identity.displayName);
       setMessage({ tone: 'ok', text: myEntry ? 'Lineup updated.' : 'Lineup submitted. Good luck!' });
       // Saving finishes the job, so show where the entry now stands.
       setTab('board');
@@ -547,6 +564,15 @@ export function ContestPage() {
     const player = players.find((candidate) => candidate.id === playerId);
     if (player) setDetail(player);
   };
+
+  /** Leaving the roster without a captain asks first, once. */
+  function leaveRoster(go: () => void) {
+    if (entryStep === 'roster' && hasCaptain && !captainPlayerId && !noCaptainOk) {
+      setCaptainAsk(() => go);
+      return;
+    }
+    go();
+  }
 
   const untilLock = Date.parse(contest.lockTime) - Date.now();
   const myRow = leaderboard.find((row) => row.isSelf);
@@ -700,7 +726,7 @@ export function ContestPage() {
                           type="button"
                           className={`stepbar__step${current ? ' stepbar__step--on' : ''}${done ? ' stepbar__step--done' : ''}`}
                           disabled={!reachable}
-                          onClick={() => setEntryStep(step)}
+                          onClick={() => (step === entryStep ? undefined : leaveRoster(() => setEntryStep(step)))}
                         >
                           <span className="stepbar__n">{done && !current ? '✓' : index + 1}</span>
                           {step === 'roster' ? 'Roster' : step === 'picks' ? 'Picks' : 'Money'}
@@ -969,7 +995,7 @@ export function ContestPage() {
                 type="button"
                 className="btn btn--primary"
                 disabled={!stepReady[entryStep]}
-                onClick={() => setEntryStep(steps[stepIndex + 1])}
+                onClick={() => leaveRoster(() => setEntryStep(steps[stepIndex + 1]))}
               >
                 Next
               </button>
@@ -978,7 +1004,7 @@ export function ContestPage() {
                 type="button"
                 className="btn btn--go"
                 disabled={!canSubmit || saving || !identity}
-                onClick={submit}
+                onClick={() => leaveRoster(() => void submit())}
               >
                 {saving ? <span className="spinner" /> : myEntry ? 'Update' : 'Submit'}
               </button>
@@ -988,6 +1014,41 @@ export function ContestPage() {
       ) : null}
 
       {detail ? <PlayerSheet player={detail} contest={contest} onClose={() => setDetail(null)} /> : null}
+
+      {captainAsk ? (
+        <Sheet
+          title="No captain?"
+          onClose={() => setCaptainAsk(null)}
+          footer={
+            <div className="stack" style={{ gap: 8 }}>
+              <button type="button" className="btn btn--primary btn--block" onClick={() => setCaptainAsk(null)}>
+                Pick a captain
+              </button>
+              <button
+                type="button"
+                className="btn btn--block"
+                onClick={() => {
+                  const next = captainAsk;
+                  setNoCaptainOk(true);
+                  setCaptainAsk(null);
+                  next();
+                }}
+              >
+                Continue without a captain
+              </button>
+            </div>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            You haven't picked a captain. A captain scores <strong>{capMultiplier}× points</strong> (and costs{' '}
+            {capMultiplier}× salary).
+          </p>
+          <p style={{ margin: '10px 0 0' }}>
+            To pick one, <strong>tap the</strong> <span className="cpt-toggle cpt-toggle--demo">C</span>{' '}
+            <strong>next to a player</strong> on your roster.
+          </p>
+        </Sheet>
+      ) : null}
     </main>
   );
 }
@@ -1244,8 +1305,7 @@ function HowItWorks({
         </li>
         {hasCaptain ? (
           <li>
-            Pick your captain on the roster itself: every spot you have filled has a{' '}
-            <strong>make captain</strong> button. Your <strong>captain scores {multiplier}× points</strong>{' '}
+            Captain is optional. To pick one, <strong>tap the C</strong> next to a player on your roster. Your <strong>captain scores {multiplier}× points</strong>{' '}
             and costs <strong>{multiplier}× salary</strong>. The captain is{' '}
             <strong>one of your {contest.rosterSlots.length} spots</strong>, not an extra one — they just move
             to the top of the list.

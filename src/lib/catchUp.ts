@@ -54,6 +54,11 @@ export async function catchUpNewMember(
   for (const contest of (await deps.getGroupContests(poolId)).filter(stillOpen)) {
     if (mine.has(contest.ownerId)) continue;
     if ((contest.inviteKeys ?? []).includes(person.key)) continue;
+    // Already in it (joined by code or link), or turned it down: nothing to invite to.
+    if ((contest.members ?? []).some((id) => mine.has(id))) continue;
+    if ((contest.declinedBy ?? []).some((id) => mine.has(id))) continue;
+    // Left off on purpose by the creator.
+    if ((contest.uninvitedKeys ?? []).includes(person.key)) continue;
     await deps.addInvites(contest.id, [asInvite(person)]);
     const from = ownerKeyOf(contest);
     await deps.notifyPeople(
@@ -123,8 +128,8 @@ export async function adoptContestGroup(contest: Contest, myKey: string): Promis
     await notifyPeople(
       [OWNER_KEY],
       {
-        title: 'Joined by code',
-        body: `${me.displayName} joined ${contest.name} with its code and was added to ${names}.`,
+        title: 'Added to a group',
+        body: `${me.displayName} joined ${contest.name} and was added to ${names}.`,
         url: 'admin',
         tag: `joined-${myKey}`,
       },

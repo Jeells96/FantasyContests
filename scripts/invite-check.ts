@@ -5,8 +5,9 @@
  */
 import { inviteAllowed, recipientsFor } from '../src/lib/push/policy';
 import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
-import type { Person } from '../src/lib/people';
+import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, type Pool } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
+import { reminderDue, reminderMessage, reminderTargets } from '../src/lib/push/reminders';
 import { planInbox, readInbox, type InboxItem } from '../src/lib/push/inboxPlan';
 import { debtsFor, outstanding, resultMessages, settle, settlementKeys } from '../src/lib/engine/settlement';
 
@@ -223,6 +224,95 @@ void (async () => {
   check('a for-fun player is not told about money', !/owe/.test(said['morgan-wingerd'] ?? ''));
   check('everyone hears who won', said['linn-points']?.startsWith('Morgan Wingerd won with 150.2 points.'));
   check('no money, no money line', !resultMessages('X', finish, null).some((m) => /owe|pot/.test(m.body)));
+
+  // ---- groups, sub-groups and the default invite list ----
+  {
+    const pools: Pool[] = [
+      { id: 'ff', name: 'Friends and family' },
+      { id: 'arctic', name: 'Arctic' },
+      { id: 'wives', name: 'Wives', parent: 'ff', offByDefault: true },
+    ];
+    const person = (key: string, poolIds: string[]): Person => ({
+      key, firstName: key, lastName: 'x', displayName: key, uid: `u-${key}`, pools: poolIds, deviceIds: [],
+    });
+    const dir: Record<string, Person> = {
+      jaren: person('jaren', ['ff', 'arctic']),
+      jacob: person('jacob', ['ff']),
+      wife: person('wife', ['ff', 'wives']),
+      wife2: person('wife2', ['ff', 'wives']),
+      sam: person('sam', ['arctic']),
+      newbie: person('newbie', []),
+    };
+    check('a sub-group is never a contest group', groupPools(dir.wife.pools, pools).join() === 'ff');
+    check('two real groups stay two', groupPools(dir.jaren.pools, pools).join() === 'ff,arctic');
+    const ff = groupMembers(dir, 'ff', 'jaren').map((p) => p.key);
+    check('wives are part of friends and family', ff.includes('wife') && ff.includes('wife2') && !ff.includes('sam') && !ff.includes('jaren'), ff.join());
+    check('a wife starts unchecked for a friends-and-family creator', !invitedByDefault(dir.wife, dir.jaren.pools, 'ff', pools));
+    check('everyone else starts checked', invitedByDefault(dir.jacob, dir.jaren.pools, 'ff', pools));
+    check('a wife creating a contest sees the other wives checked', invitedByDefault(dir.wife2, dir.wife.pools, 'ff', pools));
+    check('the wives rule does not touch other groups', invitedByDefault(dir.sam, dir.jaren.pools, 'arctic', pools));
+    check('the Wives tag shows beside her name', subGroupsOf(dir.wife, 'ff', pools).map((p) => p.name).join() === 'Wives');
+    check('someone with no group has nobody to invite', groupPools(dir.newbie.pools, pools).length === 0);
+  }
+
+  // ---- an unchecked person is not caught up into the contest later ----
+  {
+    const late: Person = { key: 'late', firstName: 'Late', lastName: 'X', displayName: 'Late X', uid: 'u-late', pools: ['ff'], deviceIds: [] };
+    const skipped = contest('left-off', 'someone-else', 'Someone Else', future, { poolIds: ['ff'], uninvitedKeys: ['late'] });
+    const asked: string[] = [];
+    const deps: CatchUpDeps = {
+      getGroupContests: async () => [skipped],
+      getContestsOwnedBy: async () => [],
+      addInvites: async (id) => void asked.push(id),
+      notifyPeople: async () => true,
+    };
+    const r = await catchUpNewMember(late, 'ff', { late }, deps);
+    check('a person the creator unchecked is not invited by catch-up', r.received === 0 && asked.length === 0, JSON.stringify(r));
+    // Reese: joined by code first, assigned to the group after.
+    const reese: Person = { key: 'reese', firstName: 'Reese', lastName: 'X', displayName: 'Reese X', uid: 'u-reese', pools: ['ff'], deviceIds: ['d-reese'] };
+    const joined = contest('reese-joined', 'someone-else', 'Someone Else', future, { poolIds: ['ff'], members: ['someone-else', 'd-reese'] });
+    const turnedDown = contest('reese-declined', 'someone-else', 'Someone Else', future, { poolIds: ['ff'], declinedBy: ['u-reese'] });
+    const asked2: string[] = [];
+    const r2 = await catchUpNewMember(reese, 'ff', { reese }, {
+      ...deps,
+      getGroupContests: async () => [joined, turnedDown],
+      addInvites: async (id) => void asked2.push(id),
+    });
+    check('someone already in a contest is not invited to it again', r2.received === 0 && asked2.length === 0, JSON.stringify(asked2));
+  }
+
+  // ---- the 30-minute reminder ----
+  {
+    const now = Date.parse('2026-12-20T18:00:00Z');
+    const base = { id: 'c1', name: 'Sunday slate', lockTime: '2026-12-20T18:30:00Z' };
+    check('due 30 minutes out', reminderDue(base, now));
+    check('not due 31 minutes out', !reminderDue({ ...base, lockTime: '2026-12-20T18:31:00Z' }, now));
+    check('not due after lock', !reminderDue({ ...base, lockTime: '2026-12-20T17:59:00Z' }, now));
+    check('not sent twice', !reminderDue({ ...base, reminderSentAt: '2026-12-20T17:59:00Z' }, now));
+    const people = {
+      done: { uid: 'u-done', deviceIds: ['d-done'] },
+      joined: { uid: 'u-joined', deviceIds: [] },
+      invited: { uid: 'u-inv', deviceIds: [] },
+      phone: { uid: 'u-phone', deviceIds: ['d-old-phone'] },
+      nope: { uid: 'u-nope', deviceIds: [] },
+      leftoff: { uid: 'u-left', deviceIds: [] },
+      stranger: { uid: 'u-stranger', deviceIds: [] },
+    };
+    const contest = {
+      ...base,
+      members: ['u-done', 'u-joined', 'd-old-phone'],
+      inviteKeys: ['invited', 'nope', 'done'],
+      declinedBy: ['u-nope'],
+      uninvitedKeys: ['leftoff'],
+    };
+    const to = reminderTargets(contest, people, new Set(['d-done']));
+    check('reminds joined and invited people who have not submitted', to.join() === 'invited,joined,phone', to.join());
+    check('someone who submitted on another device is not reminded', !to.includes('done'));
+    check('a declined invite is not reminded', !to.includes('nope'));
+    check('someone the creator left off is not reminded', !to.includes('leftoff'));
+    check('a stranger is not reminded', !to.includes('stranger'));
+    check('the message says how long', reminderMessage(contest, now).body === "Sunday slate locks in 30 minutes and you haven't submitted a lineup yet.");
+  }
 
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {

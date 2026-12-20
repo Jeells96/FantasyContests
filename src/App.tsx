@@ -86,7 +86,10 @@ function InstalledApp() {
             onClick={() => {
               // Back where they came from when there is somewhere to go back to;
               // a link opened straight from a notification has no history.
-              if (window.history.state && window.history.state.idx > 0) navigate(-1);
+              // Straight out of creating a contest, Back means home, not the builder.
+              const fromCreate = (location.state as { fromCreate?: boolean } | null)?.fromCreate === true;
+              if (fromCreate) navigate('/', { replace: true });
+              else if (window.history.state && window.history.state.idx > 0) navigate(-1);
               else navigate('/');
             }}
           >

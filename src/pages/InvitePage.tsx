@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Banner, SportPill, Spinner } from '../components/ui';
 import { countEntrants, declineInvitation, joinContest, listenContest } from '../lib/db';
+import { adoptContestGroup } from '../lib/catchUp';
 import { deriveStatus, formatDateTime, formatGameTime } from '../lib/engine/contestState';
 import { formatWager } from '../lib/engine/wager';
 import { useSession } from '../state/SessionContext';
@@ -70,6 +71,9 @@ export function InvitePage() {
     setBusy(true);
     // The write syncs on its own; opening the contest need not wait for it.
     void joinContest(contest.id, uid);
+    // No group needed to accept. Someone not in one yet joins the contest's
+    // group, as joining by code does, so future invites reach them.
+    void adoptContestGroup(contest, personKey);
     navigate(`/contest/${contest.id}`, { replace: true, state: { accepted: true } });
   };
   const decline = () => {

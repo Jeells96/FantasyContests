@@ -20,8 +20,8 @@ import { DEFAULT_CAPTAIN_MULTIPLIER } from '../lib/engine/captain';
 import { STATS_BY_SPORT, statMeta } from '../lib/stats';
 import { useSession } from '../state/SessionContext';
 import { FALLBACK_DEFAULTS, loadContestDefaults, type ContestDefaults } from '../lib/defaults';
-import { InviteByPool } from '../components/InviteByPool';
-import { loadPeople, loadPools, type Person, type Pool } from '../lib/people';
+import { InviteByPool, type InviteSelection } from '../components/InviteByPool';
+import { groupPools, loadPeople, loadPools, saveInviteChoices, type Person, type Pool } from '../lib/people';
 import type { ContestInvite } from '../types';
 import {
   SPORTS,
@@ -110,7 +110,7 @@ export function ContestBuilderPage() {
   const [defaults, setDefaults] = useState<ContestDefaults>(FALLBACK_DEFAULTS);
   const [people, setPeople] = useState<Record<string, Person>>({});
   const [pools, setPools] = useState<Pool[]>([]);
-  const [invites, setInvites] = useState<ContestInvite[]>([]);
+  const [selection, setSelection] = useState<InviteSelection | null>(null);
   /** The group this contest is for, when the creator belongs to more than one. */
   const [chosenPool, setChosenPool] = useState<string | null>(null);
   const [wagerOn, setWagerOn] = useState(false);
@@ -200,7 +200,6 @@ export function ContestBuilderPage() {
         setCaptainX(contest.captain?.multiplier ?? DEFAULT_CAPTAIN_MULTIPLIER);
         setName(contest.name);
         setNotes(contest.notes ?? '');
-        setInvites(contest.invites ?? []);
         setWagerOn(Boolean(contest.wager));
         setWagerAmount(contest.wager?.amount ?? 5);
         setWagerNote(contest.wager?.note ?? '');
@@ -310,25 +309,31 @@ export function ContestBuilderPage() {
        * choice to make, and they made it with the group buttons. Editing adds
        * whoever has joined the group since, and keeps everyone already on it.
        */
-      const myPools = people[myKey]?.pools ?? [];
-      const contestPool =
-        myPools.length === 1
-          ? myPools[0]
-          : (chosenPool && myPools.includes(chosenPool) ? chosenPool : null) ?? existing?.poolIds?.[0] ?? null;
-      const automatic: ContestInvite[] =
-        myPools.length === 1
-          ? Object.values(people)
-              .filter((person) => person.key !== myKey && person.pools.includes(myPools[0]))
-              .map((person) => ({
-                key: person.key,
-                firstName: person.firstName,
-                lastName: person.lastName,
-                displayName: person.displayName,
-              }))
-          : [];
+      const myGroups = groupPools(people[myKey]?.pools ?? [], pools);
+      const contestPool = selection?.groupId ?? (myGroups.length === 1 ? myGroups[0] : existing?.poolIds?.[0] ?? null);
+      const checked: ContestInvite[] = (selection?.members ?? [])
+        .filter((person) => selection?.invited.has(person.key))
+        .map((person) => ({
+          key: person.key,
+          firstName: person.firstName,
+          lastName: person.lastName,
+          displayName: person.displayName,
+        }));
+      // Group members left unchecked: off the invite list, and kept off their
+      // Contests screen, which otherwise shows every contest from their group.
+      const uninvitedKeys = (selection?.members ?? [])
+        .filter((person) => !selection?.invited.has(person.key))
+        .map((person) => person.key);
+      const dropped = new Set(uninvitedKeys);
       const byKey = new Map<string, ContestInvite>();
-      for (const entry of [...(existing?.invites ?? []), ...invites, ...automatic]) byKey.set(entry.key, entry);
+      for (const entry of [...(existing?.invites ?? []), ...checked]) {
+        if (!dropped.has(entry.key)) byKey.set(entry.key, entry);
+      }
       const allInvites = [...byKey.values()];
+      // Remember these picks for this creator's next contest in the group.
+      if (selection?.groupId && myKey) {
+        void saveInviteChoices(myKey, selection.groupId, selection.choices).catch(() => undefined);
+      }
 
       // Freeze the betting line now; it is never read again.
       const games = await withSpreads(selectedGames);
@@ -348,12 +353,16 @@ export function ContestBuilderPage() {
         },
         captain: { enabled: captainOn, multiplier: captainX },
         lockTime: earliestStart(games),
+        // A new lock time gets its own reminder.
+        reminderSentAt:
+          existing && existing.lockTime === earliestStart(games) ? existing.reminderSentAt ?? null : null,
         lastGameStart: latestStart(games),
         status: 'open' as const,
         ownerId: existing?.ownerId || uid,
         ownerName: existing?.ownerName || identity?.displayName || '',
         invites: allInvites,
         inviteKeys: allInvites.map((invite) => invite.key),
+        uninvitedKeys,
         // Whoever shares a pool with the creator sees this without being named.
         // Exactly one group: the creator's only one, or the one they picked.
         // Joining by code puts people in this group, so it must never be two.
@@ -373,7 +382,7 @@ export function ContestBuilderPage() {
        * waited on: an invitation that cannot be announced is still a perfectly
        * good invitation, and nobody should watch a spinner for it.
        */
-      const announce = async (id: string, people: typeof invites): Promise<void> => {
+      const announce = async (id: string, people: ContestInvite[]): Promise<void> => {
         const keys = people.map((invite) => invite.key).filter((key) => key && key !== myKey);
         if (keys.length === 0) return;
         try {
@@ -405,7 +414,8 @@ export function ContestBuilderPage() {
       } else {
         const id = await createContest({ ...payload, players: pricing.players });
         void announce(id, allInvites);
-        navigate(`/contest/${id}`);
+        // The builder is done with: Back from the new contest goes to Contests.
+        navigate(`/contest/${id}`, { replace: true, state: { fromCreate: true, accepted: true } });
       }
     } catch (e) {
       setError(
@@ -463,7 +473,7 @@ export function ContestBuilderPage() {
 
   // Someone in two groups has to say which one before publishing.
   const needsGroup =
-    (people[myKey]?.pools ?? []).length > 1 && !(chosenPool ?? existing?.poolIds?.[0]);
+    groupPools(people[myKey]?.pools ?? [], pools).length > 1 && !(chosenPool ?? existing?.poolIds?.[0]);
 
   return (
     <main className="page page--wide">
@@ -547,7 +557,16 @@ export function ContestBuilderPage() {
         </div>
 
         {error ? <Banner tone="bad">{error}</Banner> : null}
-        {buildingPool ? <p className="tiny faint" style={{ margin: 0 }}>Getting players ready: {progress}</p> : null}
+        {buildingPool ? (
+          <div className="card poolload" role="status" aria-live="polite">
+            <span className="poolload__spinner" aria-hidden="true" />
+            <span className="poolload__text">
+              <strong>Loading the player pool…</strong>
+              <span className="tiny muted">{progress || 'Starting…'}</span>
+              <span className="tiny faint">This can take up to a minute for a big slate.</span>
+            </span>
+          </div>
+        ) : null}
 
         {step === 1 ? (
           <div className="stack">
@@ -840,9 +859,10 @@ export function ContestBuilderPage() {
               people={people}
               pools={pools}
               myKey={myKey}
-              onChange={setInvites}
               chosen={chosenPool ?? existing?.poolIds?.[0] ?? null}
               onChoose={setChosenPool}
+              existing={existing}
+              onChange={setSelection}
             />
 
             {pricing ? (

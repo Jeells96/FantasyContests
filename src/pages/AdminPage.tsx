@@ -104,15 +104,23 @@ function PoolsEditor() {
 
   async function toggle(person: Person, poolId: string) {
     const adding = !person.pools.includes(poolId);
-    const next = adding ? [...person.pools, poolId] : person.pools.filter((id) => id !== poolId);
+    const all = pools ?? [];
+    const parent = all.find((pool) => pool.id === poolId)?.parent;
+    // A sub-group lives inside its parent: joining it joins the parent too, and
+    // leaving the parent leaves its sub-groups.
+    const subs = new Set(all.filter((pool) => pool.parent === poolId).map((pool) => pool.id));
+    const next = adding
+      ? [...new Set([...person.pools, ...(parent ? [parent] : []), poolId])]
+      : person.pools.filter((id) => id !== poolId && !subs.has(id));
+    const joinedGroup = adding ? (parent && !person.pools.includes(parent) ? parent : parent ? null : poolId) : null;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       await setPersonPools(person.key, next);
-      if (adding) {
+      if (joinedGroup) {
         // Joining a group late: send what they missed, both ways.
-        const { received, sent } = await catchUpNewMember({ ...person, pools: next }, poolId, people);
+        const { received, sent } = await catchUpNewMember({ ...person, pools: next }, joinedGroup, people);
         const parts = [
           received > 0 ? `${received} invite${received === 1 ? '' : 's'} they missed` : '',
           sent > 0 ? `${sent} contest${sent === 1 ? '' : 's'} they started, to the group` : '',
@@ -156,6 +164,13 @@ function PoolsEditor() {
           {(pools ?? []).map((pool) => (
             <span key={pool.id} className="pill">
               {pool.name}
+              {pool.parent ? (
+                <span className="faint">
+                  {' '}
+                  · in {(pools ?? []).find((entry) => entry.id === pool.parent)?.name ?? pool.parent}
+                  {pool.offByDefault ? ', unchecked by default' : ''}
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="pill__x"

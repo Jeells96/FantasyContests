@@ -27,7 +27,7 @@ export function inviteAllowed(people: PolicyPeople, prefs: PolicyPrefs, from: st
 }
 
 export function recipientsFor(
-  kind: 'invite' | 'admin' | 'test' | 'result' | 'payment',
+  kind: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry',
   people: PolicyPeople,
   prefs: PolicyPrefs,
   from: string | undefined,

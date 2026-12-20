@@ -141,14 +141,12 @@ export function RosterPanel({
                 {!readOnly && captainMultiplier && onToggleCaptain ? (
                   <button
                     type="button"
-                    className="btn btn--sm btn--ghost"
-                    style={{ minHeight: 20, padding: '0 4px' }}
+                    className={`cpt-toggle${isCaptain ? ' cpt-toggle--on' : ''}`}
                     onClick={() => onToggleCaptain(slot.id)}
+                    aria-pressed={isCaptain}
                     aria-label={isCaptain ? `Remove captain from ${player.name}` : `Make ${player.name} captain`}
                   >
-                    <span className={`tiny ${isCaptain ? 'cpt-text' : 'faint'}`}>
-                      {isCaptain ? 'captain' : 'make captain'}
-                    </span>
+                    C
                   </button>
                 ) : null}
                 {!readOnly && onRemove ? (

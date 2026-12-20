@@ -335,6 +335,8 @@ export interface Contest {
   inviteKeys?: string[];
   /** Who turned the invitation down. Kept so it stays turned down everywhere. */
   declinedBy?: string[];
+  /** Group members the creator unchecked: the contest is kept off their list. */
+  uninvitedKeys?: string[];
   /**
    * The pools the creator belonged to when they started it.
    *
@@ -381,6 +383,8 @@ export interface Contest {
   announcedAt?: string | null;
   /** Set when every debt on this contest was wiped by the admin. */
   wagerForgiven?: boolean;
+  /** When the 30-minute "you haven't submitted" reminder went out. */
+  reminderSentAt?: string | null;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */

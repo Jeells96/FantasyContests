@@ -11,11 +11,13 @@
  */
 import {
   deleteField,
+  FieldPath,
   doc,
   getDoc,
   onSnapshot,
   runTransaction,
   setDoc,
+  updateDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -32,6 +34,14 @@ const POOLS_DOC = 'pools';
 export interface Pool {
   id: string;
   name: string;
+  /**
+   * Set on a sub-group: its members are also in this (parent) group, and a
+   * contest is never for the sub-group itself. Wives sit inside Friends and
+   * family this way.
+   */
+  parent?: string;
+  /** Sub-group members start unchecked on the parent group's invite list. */
+  offByDefault?: boolean;
 }
 
 export interface Person {
@@ -193,7 +203,12 @@ function poolsFromDoc(data: Record<string, unknown> | undefined): Pool[] {
   const raw = Array.isArray(data?.pools) ? (data?.pools as Partial<Pool>[]) : [];
   return raw
     .filter((pool) => pool && typeof pool.id === 'string' && pool.id !== '')
-    .map((pool) => ({ id: String(pool.id), name: String(pool.name ?? pool.id) }));
+    .map((pool) => ({
+      id: String(pool.id),
+      name: String(pool.name ?? pool.id),
+      ...(typeof pool.parent === 'string' && pool.parent ? { parent: pool.parent } : {}),
+      ...(pool.offByDefault === true ? { offByDefault: true } : {}),
+    }));
 }
 
 export function listenPools(onChange: (pools: Pool[]) => void, onError?: (e: Error) => void): Unsubscribe {
@@ -229,4 +244,63 @@ export function invitablePeople(people: Record<string, Person>, myKey: string): 
 /** Inviting is for people in a pool; everyone else never sees it exists. */
 export function canInvite(people: Record<string, Person>, myKey: string): boolean {
   return (people[myKey]?.pools ?? []).length > 0;
+}
+
+/* ----------------------------------------------------------- groups & invites -- */
+
+/** The groups a contest can be for: sub-groups are tags inside one, never a group. */
+export function groupPools(personPools: string[], pools: Pool[]): string[] {
+  const sub = new Set(pools.filter((pool) => pool.parent).map((pool) => pool.id));
+  return personPools.filter((id) => !sub.has(id));
+}
+
+/** Everyone in a group except the creator, by name. */
+export function groupMembers(people: Record<string, Person>, groupId: string, myKey: string): Person[] {
+  return Object.values(people)
+    .filter((person) => person.key !== myKey && person.pools.includes(groupId))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/**
+ * Whether someone starts checked on a creator's invite list.
+ *
+ * Everyone in the group does, except members of a sub-group marked off by
+ * default (Wives) — unless the creator is in that sub-group too.
+ */
+export function invitedByDefault(member: Person, creatorPools: string[], groupId: string, pools: Pool[]): boolean {
+  return !pools.some(
+    (pool) =>
+      pool.parent === groupId &&
+      pool.offByDefault &&
+      member.pools.includes(pool.id) &&
+      !creatorPools.includes(pool.id),
+  );
+}
+
+/** The sub-groups of a group someone is in, for a label beside their name. */
+export function subGroupsOf(member: Person, groupId: string, pools: Pool[]): Pool[] {
+  return pools.filter((pool) => pool.parent === groupId && member.pools.includes(pool.id));
+}
+
+const INVITE_PREFS_DOC = 'invite-prefs';
+/** creator → group → member → invited. Only choices that differ from the default. */
+export type InviteChoices = Record<string, boolean>;
+
+export async function loadInviteChoices(creatorKey: string, groupId: string): Promise<InviteChoices> {
+  try {
+    const snapshot = await getDoc(doc(db, CONFIG, INVITE_PREFS_DOC));
+    const all = (snapshot.data()?.prefs ?? {}) as Record<string, Record<string, InviteChoices>>;
+    return { ...(all[creatorKey]?.[groupId] ?? {}) };
+  } catch {
+    return {};
+  }
+}
+
+/** Replaces this creator's saved choices for the group. */
+export async function saveInviteChoices(creatorKey: string, groupId: string, choices: InviteChoices): Promise<void> {
+  const ref = doc(db, CONFIG, INVITE_PREFS_DOC);
+  await updateDoc(ref, new FieldPath('prefs', creatorKey, groupId), choices).catch(async () => {
+    // First save ever: the document does not exist yet.
+    await setDoc(ref, { prefs: { [creatorKey]: { [groupId]: choices } } }, { merge: true });
+  });
 }

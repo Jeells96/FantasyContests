@@ -85,8 +85,8 @@ export function validateLineup(
   }
 
   if (captain.enabled) {
+    // A captain is optional; the entry screen asks before going on without one.
     if (captainCount > 1) errors.push('Only one player can be captain');
-    else if (captainCount === 0 && filledSlots > 0) errors.push('Pick a team captain');
   }
 
   if (salaryCap > 0 && salaryUsed > salaryCap) {

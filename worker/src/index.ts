@@ -15,7 +15,8 @@
 import { sendPush, type PushSubscriptionRecord } from '../../src/lib/push/webpush';
 import { recipientsFor } from '../../src/lib/push/policy';
 import { inboxDocId, planInbox, type InboxItem } from '../../src/lib/push/inboxPlan';
-import { DELETE, getDoc, patchDoc, PreconditionFailed, type Change } from './firestore';
+import { DELETE, getDoc, listDocs, patchDoc, PreconditionFailed, queryRange, type Change } from './firestore';
+import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
   VAPID_PRIVATE_KEY: string;
@@ -29,7 +30,7 @@ const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface OutboxItem {
   to: string[];
-  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment';
+  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry';
   from?: string;
   title: string;
   body: string;
@@ -157,6 +158,51 @@ async function flush(env: Env): Promise<Record<string, number>> {
   return result;
 }
 
+/**
+ * Thirty minutes before a contest locks, remind whoever has not submitted.
+ *
+ * The contest is marked first, and only if nobody changed it since it was
+ * read, so the reminder goes out once however many runs overlap. The message
+ * goes through the normal queue, so it lands in history and is sent by the
+ * flush that follows.
+ */
+async function remind(): Promise<number> {
+  const now = Date.now();
+  const due = (
+    await queryRange('contests', 'lockTime', new Date(now).toISOString(), new Date(now + REMIND_BEFORE_MS).toISOString())
+  ).filter((row) => reminderDue(row.data as unknown as ReminderContest, now));
+  if (due.length === 0) return 0;
+
+  const people = ((await getDoc('config/people')).data.people ?? {}) as Record<string, { uid?: string; deviceIds?: string[] }>;
+  let queued = 0;
+  for (const row of due) {
+    const contest = { ...(row.data as unknown as ReminderContest), id: row.id };
+    try {
+      await patchDoc(`contests/${row.id}`, [[['reminderSentAt'], new Date(now).toISOString()]], row.updateTime);
+    } catch (error) {
+      if (error instanceof PreconditionFailed) continue; // changed meanwhile: next minute
+      throw error;
+    }
+    const standings = await listDocs(`contests/${row.id}/standings`);
+    const submitted = new Set(standings.filter((s) => s.data.submitted === true).map((s) => s.id));
+    const to = reminderTargets(contest, people, submitted);
+    if (to.length === 0) continue;
+    const { title, body } = reminderMessage(contest, now);
+    const item: OutboxItem = {
+      to,
+      kind: 'reminder',
+      title,
+      body,
+      url: `contest/${row.id}`,
+      tag: `remind-${row.id}`,
+      createdAt: new Date(now).toISOString(),
+    };
+    await patchDoc('config/push-outbox', [[['pending', `remind-${row.id}`], item]]);
+    queued += 1;
+  }
+  return queued;
+}
+
 const cors = {
   'Access-Control-Allow-Origin': ORIGIN,
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
@@ -181,6 +227,11 @@ export default {
   },
 
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }): Promise<void> {
-    ctx.waitUntil(flush(env));
+    // Reminders first, so the flush right after sends them.
+    ctx.waitUntil(
+      remind()
+        .catch(() => 0)
+        .then(() => flush(env)),
+    );
   },
 };

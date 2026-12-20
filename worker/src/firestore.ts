@@ -110,3 +110,64 @@ export async function patchDoc(path: string, changes: Change[], ifUpdateTime?: s
   }
   throw new Error(`firestore patch ${path}: ${response.status} ${text.slice(0, 200)}`);
 }
+
+/* ------------------------------------------------------------- queries -- */
+
+/** Documents whose string field lies in [from, to], with their paths. */
+export async function queryRange(
+  collection: string,
+  field: string,
+  from: string,
+  to: string,
+): Promise<{ id: string; data: Record<string, Plain>; updateTime: string }[]> {
+  const response = await fetch(`${BASE}:runQuery?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collection }],
+        where: {
+          compositeFilter: {
+            op: 'AND',
+            filters: [
+              { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN_OR_EQUAL', value: { stringValue: from } } },
+              { fieldFilter: { field: { fieldPath: field }, op: 'LESS_THAN_OR_EQUAL', value: { stringValue: to } } },
+            ],
+          },
+        },
+        limit: 50,
+      },
+    }),
+  });
+  if (!response.ok) throw new Error(`firestore query ${collection}: ${response.status}`);
+  const rows = (await response.json()) as { document?: { name: string; fields?: Record<string, Value>; updateTime: string } }[];
+  return rows
+    .filter((row) => row.document)
+    .map((row) => ({
+      id: row.document!.name.split('/').pop()!,
+      data: decodeFields(row.document!.fields ?? {}),
+      updateTime: row.document!.updateTime,
+    }));
+}
+
+/** Every document in a (sub)collection, by id. */
+export async function listDocs(path: string): Promise<{ id: string; data: Record<string, Plain> }[]> {
+  const out: { id: string; data: Record<string, Plain> }[] = [];
+  let token = '';
+  for (let page = 0; page < 10; page += 1) {
+    const params = new URLSearchParams({ key: API_KEY, pageSize: '300' });
+    if (token) params.set('pageToken', token);
+    const response = await fetch(`${BASE}/${path}?${params}`);
+    if (!response.ok) throw new Error(`firestore list ${path}: ${response.status}`);
+    const body = (await response.json()) as {
+      documents?: { name: string; fields?: Record<string, Value> }[];
+      nextPageToken?: string;
+    };
+    for (const document of body.documents ?? []) {
+      out.push({ id: document.name.split('/').pop()!, data: decodeFields(document.fields ?? {}) });
+    }
+    if (!body.nextPageToken) break;
+    token = body.nextPageToken;
+  }
+  return out;
+}

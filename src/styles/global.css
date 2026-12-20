@@ -3639,3 +3639,95 @@ input::-webkit-date-and-time-value {
   min-height: 50px;
   font-size: 16px;
 }
+
+/* ------------------------------------------------- player pool loading -- */
+.poolload {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+}
+.poolload__spinner {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(var(--accent-rgb), 0.2);
+  border-top-color: var(--accent);
+  animation: poolload-spin 0.8s linear infinite;
+}
+.poolload__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+@keyframes poolload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------- invite picker -- */
+.invitepick__toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+.invitepick__chev {
+  transition: transform 0.15s ease;
+  color: var(--text-dim);
+}
+.invitepick__chev--open {
+  transform: rotate(180deg);
+}
+.invitepick {
+  margin-top: 8px;
+}
+.invitepick__bulk {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 4px 2px 6px;
+}
+.invitepick__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--line-soft);
+  min-width: 0;
+}
+.invitepick__row input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.invitepick__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.invitepick__tag {
+  flex: none;
+}
+
+/* The C, shown inline where the no-captain question explains it. */
+.cpt-toggle--demo {
+  vertical-align: middle;
+  cursor: default;
+}

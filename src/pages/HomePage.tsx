@@ -130,9 +130,11 @@ export function HomePage() {
    */
   const waiting = useMemo(() => {
     const byId = new Map<string, Contest>();
-    for (const contest of [...invitations, ...poolContests]) byId.set(contest.id, contest);
+    // A group contest the creator unchecked this person on is not theirs to see.
+    const fromGroup = poolContests.filter((contest) => !(contest.uninvitedKeys ?? []).includes(personKey));
+    for (const contest of [...invitations, ...fromGroup]) byId.set(contest.id, contest);
     return [...byId.values()].sort((a, b) => a.lockTime.localeCompare(b.lockTime));
-  }, [invitations, poolContests]);
+  }, [invitations, poolContests, personKey]);
 
   const grouped = useMemo(() => {
     const map = new Map<ContestStatus, Contest[]>();

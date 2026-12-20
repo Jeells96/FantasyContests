@@ -25,3 +25,8 @@ export function listenInbox(personKey: string, onChange: (inbox: Inbox) => void)
 export async function markInboxRead(personKey: string): Promise<void> {
   await setDoc(doc(db, 'config', inboxDocId(personKey)), { lastReadAt: new Date().toISOString() }, { merge: true });
 }
+
+/** Empty this person's history. Nothing is lost on the phones' side: it is only the list. */
+export async function clearInbox(personKey: string): Promise<void> {
+  await setDoc(doc(db, 'config', inboxDocId(personKey)), { items: {}, lastReadAt: new Date().toISOString() });
+}

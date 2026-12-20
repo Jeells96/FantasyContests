@@ -1,4 +1,5 @@
 import type { Contest, LeaderboardRow, Standing } from '../types';
+import { settle } from '../lib/engine/settlement';
 import { formatWager } from '../lib/engine/wager';
 
 /**
@@ -109,14 +110,18 @@ export function WagerSettlement({
    *
    * Rows arrive in rank order, so the first one still in is that person.
    */
-  const betting = rows.filter((row) => inById.get(row.uid));
-  const winner = betting[0];
-  if (!winner || betting.length < 2) return null;
+  // The same calculation the results notification and the Bank use.
+  const settlement = settle(rows, (rowUid) => inById.get(rowUid) === true, contest.wager.amount);
+  if (!settlement) return null;
+  const winner = rows.find((row) => row.uid === settlement.winner.uid);
+  if (!winner) return null;
 
   const amount = contest.wager.amount;
   const paid = new Set(contest.wagerPaid ?? []);
   const iWon = winner.uid === uid;
-  const owing = betting.slice(1);
+  const owing = settlement.owing
+    .map((party) => rows.find((row) => row.uid === party.uid))
+    .filter((row): row is LeaderboardRow => Boolean(row));
   /** Set when the contest was won by somebody who was not playing for money. */
   const leader = rows[0];
   const leaderSatOut = Boolean(leader && leader.uid !== winner.uid);

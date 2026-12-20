@@ -6,6 +6,8 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { NotifyPrompt } from './components/NotifyPrompt';
 import { InboxPage } from './pages/InboxPage';
 import { useInbox } from './hooks/useInbox';
+import { useBank } from './hooks/useBank';
+import { BankPage } from './pages/BankPage';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
 import { useEffect, useState } from 'react';
@@ -44,13 +46,15 @@ export function App() {
 }
 
 function InstalledApp() {
-  const { identity, saveName, ready, personKey } = useSession();
+  const { identity, saveName, ready, personKey, uid } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const inAdmin = location.pathname.startsWith('/admin');
   const topLevel = TOP_LEVEL.has(location.pathname);
   const base = import.meta.env.BASE_URL || '/';
   const { unread } = useInbox(personKey);
+  // Money still open either way: a green dot on Profile, kept off the app icon.
+  const { open: bankOpen } = useBank(uid, personKey);
 
   // The number on the Home Screen icon is how many notifications are unread
   // in the app, so it means the same thing outside the app as inside it.
@@ -110,6 +114,7 @@ function InstalledApp() {
         <Route path="/me" element={<ProfilePage />} />
         <Route path="/me/notifications" element={<NotificationsPage />} />
         <Route path="/me/inbox" element={<InboxPage />} />
+        <Route path="/me/bank" element={<BankPage />} />
         <Route path="/admin" element={<AdminPage />} />
         {/* Where contest management used to live. */}
         <Route path="/admin/new" element={<Navigate to="/new" replace />} />
@@ -142,6 +147,9 @@ function InstalledApp() {
             <span className="tabbar__icon">
               <PersonIcon />
               {unread > 0 ? <span className="tabbar__dot" aria-label={`${unread} unread`} /> : null}
+              {bankOpen > 0 ? (
+                <span className="tabbar__dot tabbar__dot--money" aria-label={`${bankOpen} payments open`} />
+              ) : null}
             </span>
             Profile
           </NavLink>

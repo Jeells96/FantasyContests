@@ -29,7 +29,7 @@ const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface OutboxItem {
   to: string[];
-  kind?: 'invite' | 'admin' | 'test';
+  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment';
   from?: string;
   title: string;
   body: string;
@@ -85,6 +85,9 @@ async function flush(env: Env): Promise<Record<string, number>> {
     const item = claimed[id];
     if (!item || Date.now() - Date.parse(item.createdAt) > STALE_MS) continue;
     const kind = item.kind ?? (item.tag === 'test' ? 'test' : 'invite');
+    // Test notifications are switched off for everyone. An older copy of the
+    // app still open on someone's phone can queue one; it goes nowhere.
+    if (kind === 'test') continue;
     const allowed = recipientsFor(kind, directory, preferences, item.from, item.to ?? []);
     result.heldBack += (item.to ?? []).length - allowed.length;
 

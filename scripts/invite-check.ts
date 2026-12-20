@@ -8,6 +8,7 @@ import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import type { Person } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
 import { planInbox, readInbox, type InboxItem } from '../src/lib/push/inboxPlan';
+import { debtsFor, outstanding, resultMessages, settle, settlementKeys } from '../src/lib/engine/settlement';
 
 let pass = 0;
 const failures: string[] = [];
@@ -185,6 +186,43 @@ void (async () => {
   check('everything is unread before the first look', readInbox(items, null).unread === 3);
   check('only what arrived after the last look is unread', readInbox(items, at(5)).unread === 1);
   check('newest first', readInbox(items, null).items.map((i) => i.id).join() === 'c,b,a');
+
+  /* ---------------------------------------------------------- money -- */
+  const finish = [
+    { uid: 'u1', displayName: 'Morgan Wingerd', total: 150.2 }, // for fun
+    { uid: 'u2', displayName: 'Jacob White', total: 140 },
+    { uid: 'u3', displayName: 'Jaren Eells', total: 120.5 },
+    { uid: 'u4', displayName: 'Linn Points', total: 99 },
+  ];
+  const inBet = new Set(['u2', 'u3', 'u4']);
+  const money = settle(finish, (u) => inBet.has(u), 5);
+  check('the pot goes to the best finish among bettors', money?.winner.uid === 'u2', JSON.stringify(money?.winner));
+  check('everyone else in the bet owes', money?.owing.map((p) => p.uid).join() === 'u3,u4');
+  check('the for-fun leader is noted, not paid', money?.leaderName === 'Morgan Wingerd');
+  check('people are addressed by person key', money?.owing[0].key === 'jaren-eells');
+  check('nobody owes anything with one bettor', settle(finish, (u) => u === 'u2', 5) === null);
+  check('a zero stake is no bet', settle(finish, (u) => inBet.has(u), 0) === null);
+  check('the Bank finds everyone in it', money ? settlementKeys(money).sort().join() === 'jacob-white,jaren-eells,linn-points' : false);
+
+  const contests = [
+    { id: 'c1', name: 'Sunday', settlement: money, wagerPaid: ['u4'], lockTime: '2026-12-20T18:00:00Z', finalizedAt: '2026-12-21T04:00:00Z' },
+  ];
+  const jacobs = debtsFor(contests, 'u2', 'jacob-white');
+  check('the winner is owed by each loser', jacobs.owedToMe.length === 2 && jacobs.iOwe.length === 0);
+  check('a payment ticked off shows as paid', jacobs.owedToMe.find((d) => d.other.uid === 'u4')?.paid === true);
+  check('only unpaid ones need attention', outstanding(jacobs) === 1);
+  const mine = debtsFor(contests, 'u3', 'jaren-eells');
+  check('a loser owes the winner', mine.iOwe.length === 1 && mine.iOwe[0].other.name === 'Jacob White' && mine.iOwe[0].amount === 5);
+  check('found by person key on another device', debtsFor(contests, 'some-other-device', 'jaren-eells').iOwe.length === 1);
+  check('someone outside the bet owes nothing', outstanding(debtsFor(contests, 'u1', 'morgan-wingerd')) === 0);
+
+  const said = Object.fromEntries(resultMessages('Sunday', finish, money).map((m) => [m.to, m.body]));
+  check('the contest winner is told they won', said['morgan-wingerd']?.startsWith('You won with 150.2 points!'), said['morgan-wingerd']);
+  check('the pot winner is told who owes them', /You took the pot: 2 people owe you \$5 each/.test(said['jacob-white'] ?? ''), said['jacob-white']);
+  check('a loser is told who they owe', /You owe Jacob White \$5\./.test(said['jaren-eells'] ?? ''), said['jaren-eells']);
+  check('a for-fun player is not told about money', !/owe/.test(said['morgan-wingerd'] ?? ''));
+  check('everyone hears who won', said['linn-points']?.startsWith('Morgan Wingerd won with 150.2 points.'));
+  check('no money, no money line', !resultMessages('X', finish, null).some((m) => /owe|pot/.test(m.body)));
 
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {

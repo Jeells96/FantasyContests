@@ -373,6 +373,12 @@ export interface Contest {
    * list survives the conversation it came from.
    */
   wagerPaid?: string[];
+  /** Who won the money and who owes them, recorded once when the contest is final. */
+  settlement?: import('./lib/engine/settlement').Settlement | null;
+  /** Everyone in the settlement, so the Bank can find a person's contests. */
+  settlementKeys?: string[];
+  /** When the result was announced; set once so it is never sent twice. */
+  announcedAt?: string | null;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */

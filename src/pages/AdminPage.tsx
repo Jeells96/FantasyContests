@@ -14,7 +14,10 @@ import { catchUpNewMember } from '../lib/catchUp';
 import { listenNameCodes, type NameCode } from '../lib/nameCodes';
 import { DEFAULT_ROSTER_SIZE } from '../lib/engine/roster';
 import { useSession } from '../state/SessionContext';
-import { SPORTS, type Sport } from '../types';
+import { SPORTS, type Contest, type Sport } from '../types';
+import { Link } from 'react-router-dom';
+import { deleteContest, listenAllContests } from '../lib/db';
+import { deriveStatus, formatDateTime } from '../lib/engine/contestState';
 
 
 
@@ -31,6 +34,7 @@ export function AdminPage() {
       {isAdmin ? (
         <div className="stack stack--lg">
           <PoolsEditor />
+          <ContestsAdmin />
           <DefaultsEditor />
         </div>
       ) : (
@@ -267,6 +271,72 @@ function NameCodes() {
         </div>
       ))}
       <div className="tiny faint">Give them the code. Each one works once, for an hour.</div>
+    </div>
+  );
+}
+
+/**
+ * Every contest, with a way to delete any of them — open, live or finished.
+ * Deleting removes the contest and everything in it: entries, standings, the
+ * player pool and any money record. There is no undo.
+ */
+function ContestsAdmin() {
+  const [contests, setContests] = useState<Contest[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => listenAllContests(setContests), []);
+
+  return (
+    <div className="card">
+      <div className="label" style={{ margin: '0 0 8px' }}>
+        Contests {contests ? <span className="tiny faint">· {contests.length}</span> : null}
+      </div>
+      {error ? <Banner tone="bad">{error}</Banner> : null}
+      {!contests ? (
+        <div className="tiny faint">Loading…</div>
+      ) : contests.length === 0 ? (
+        <div className="tiny faint">No contests.</div>
+      ) : (
+        <div className="admin-contests">
+          {contests.map((contest) => {
+            const status = deriveStatus(contest);
+            return (
+              <div className="admin-contest" key={contest.id}>
+                <Link to={`/contest/${contest.id}`} className="admin-contest__main" style={{ color: 'inherit' }}>
+                  <span className="admin-contest__name">{contest.name}</span>
+                  <span className="tiny faint">
+                    {status === 'live' ? 'Live' : status === 'open' ? 'Open' : 'Final'} · {formatDateTime(contest.lockTime)}
+                    {contest.ownerName ? ` · ${contest.ownerName}` : ''}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--danger"
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    const warning =
+                      status === 'live'
+                        ? `"${contest.name}" is LIVE. Delete it and every entry in it? This cannot be undone.`
+                        : `Delete "${contest.name}" and every entry in it? This cannot be undone.`;
+                    if (!window.confirm(warning)) return;
+                    setBusy(contest.id);
+                    setError(null);
+                    try {
+                      await deleteContest(contest.id);
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Delete failed');
+                    } finally {
+                      setBusy(null);
+                    }
+                  }}
+                >
+                  {busy === contest.id ? <span className="spinner" /> : 'Delete'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

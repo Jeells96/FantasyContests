@@ -218,9 +218,11 @@ export interface PushMessage {
  *  - invite: from one player to others; only delivered to someone who shares a
  *    group with the sender and has not switched that sender off.
  *  - admin:  to the site's owner, about something only they can act on.
- *  - test:   to yourself, to prove notifications work.
+ *  - test:   switched off; the worker drops any it is sent.
+ *  - result: a contest is final — who won, and any money owed.
+ *  - payment: one person to another about money between them.
  */
-export type MessageKind = 'invite' | 'admin' | 'test';
+export type MessageKind = 'invite' | 'admin' | 'test' | 'result' | 'payment';
 
 /** One queued message, as the scheduled sender reads it. */
 export interface OutboxItem extends PushMessage {
@@ -269,17 +271,4 @@ export async function notifyPeople(
   } catch {
     return false;
   }
-}
-
-/** Queue a notification to this person, to prove the opt-in worked. */
-export async function sendTestToSelf(personKey: string): Promise<boolean> {
-  return notifyPeople(
-    [personKey],
-    {
-      title: 'Notifications are on',
-      body: "That's what an invite will look like.",
-      tag: 'test',
-    },
-    { kind: 'test' },
-  );
 }

@@ -9,7 +9,8 @@ import { PlayerCard } from '../components/PlayerCard';
 import { PlayerSheet } from '../components/PlayerSheet';
 import { RosterPanel } from '../components/RosterPanel';
 import { WagerPrompt, WagerSettlement } from '../components/Wager';
-import { setLatePick, setWagerIn as saveWagerIn, setWagerPaid } from '../lib/db';
+import { setLatePick, setWagerIn as saveWagerIn } from '../lib/db';
+import { markPaid } from '../lib/bank';
 import { phasesByGame } from '../lib/engine/phase';
 import { SalaryBar } from '../components/SalaryBar';
 import { ScoreOverlay } from '../components/ScoreOverlay';
@@ -43,7 +44,7 @@ type EntryStep = 'roster' | 'picks' | 'wager';
 
 export function ContestPage() {
   const { contestId } = useParams<{ contestId: string }>();
-  const { uid, identity, personKey } = useSession();
+  const { uid, identity, personKey, isAdmin } = useSession();
   const data = useContestData(contestId, uid);
   const { contest, players, playersById, standings, entries, myEntry, locked, status } = data;
 
@@ -908,7 +909,8 @@ export function ContestPage() {
                 standings={standings}
                 uid={uid}
                 onTogglePaid={(payer, paid) =>
-                  void setWagerPaid(contest.id, payer, paid).catch(() => undefined)
+                  // Same as the Bank: ticking someone off tells them.
+                  void markPaid(contest, payer, paid, identity?.displayName ?? 'Someone').catch(() => undefined)
                 }
               />
             ) : null}
@@ -934,7 +936,7 @@ export function ContestPage() {
           />
         ) : null}
 
-        {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid} /> : null}
+        {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid || isAdmin} /> : null}
       </div>
 
       {tab === 'lineup' && !locked ? (

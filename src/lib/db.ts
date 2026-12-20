@@ -10,6 +10,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   where,
   serverTimestamp,
@@ -60,6 +61,9 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     poolIds: Array.isArray(data.poolIds) ? data.poolIds : [],
     wager: data.wager ?? undefined,
     wagerPaid: Array.isArray(data.wagerPaid) ? data.wagerPaid : [],
+    settlement: data.settlement ?? null,
+    settlementKeys: Array.isArray(data.settlementKeys) ? data.settlementKeys : [],
+    announcedAt: data.announcedAt ?? null,
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],
     sports: data.sports ?? [],
@@ -370,6 +374,11 @@ export async function duplicateContest(
     scoringLog: _log,
     playFeed: _feed,
     results: _results,
+    // Money and announcements belong to the original contest, not the copy.
+    wagerPaid: _paid,
+    settlement: _settlement,
+    settlementKeys: _settlementKeys,
+    announcedAt: _announced,
     lastSyncAt: _synced,
     finalizedAt: _finalized,
     ...rest
@@ -726,4 +735,69 @@ export async function addInvites(
     ...(poolId ? { poolIds: arrayUnion(poolId) } : {}),
     updatedAt: new Date().toISOString(),
   });
+}
+
+/* -------------------------------------------------------- the final word -- */
+
+/**
+ * Record a contest's result and claim the right to announce it — once.
+ *
+ * Whichever phone finishes the contest first wins this; any other that gets
+ * here (two open screens, the admin page, the owner's button) finds it already
+ * claimed and stays quiet, so nobody is told twice. A result already recorded
+ * is kept rather than overwritten.
+ */
+export async function claimFinalResult(
+  contestId: string,
+  fields: {
+    results: Contest['results'];
+    settlement: import('./engine/settlement').Settlement | null;
+    settlementKeys: string[];
+  },
+): Promise<boolean> {
+  const ref = doc(db, CONTESTS, contestId);
+  return runTransaction(db, async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) return false;
+    const data = snapshot.data();
+    if (data.announcedAt) return false;
+    const now = new Date().toISOString();
+    tx.update(ref, {
+      status: 'complete',
+      finalizedAt: data.finalizedAt ?? now,
+      ...(Array.isArray(data.results) && data.results.length > 0 ? {} : { results: fields.results }),
+      settlement: data.settlement ?? fields.settlement,
+      settlementKeys: data.settlementKeys?.length ? data.settlementKeys : fields.settlementKeys,
+      announcedAt: now,
+      updatedAt: now,
+    });
+    return true;
+  });
+}
+
+/** Contests a person has money in, either way, for the Bank. */
+export function listenSettledContests(
+  personKey: string,
+  onChange: (contests: Contest[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, CONTESTS), where('settlementKeys', 'array-contains', personKey));
+  return onSnapshot(
+    q,
+    (snapshot) => onChange(snapshot.docs.map((d) => contestFromDoc(d.id, d.data()))),
+    () => onChange([]),
+  );
+}
+
+/** Every contest there is, for the admin screen. */
+export function listenAllContests(onChange: (contests: Contest[]) => void): Unsubscribe {
+  return onSnapshot(
+    collection(db, CONTESTS),
+    (snapshot) =>
+      onChange(
+        snapshot.docs
+          .map((d) => contestFromDoc(d.id, d.data()))
+          .sort((a, b) => b.lockTime.localeCompare(a.lockTime)),
+      ),
+    () => onChange([]),
+  );
 }

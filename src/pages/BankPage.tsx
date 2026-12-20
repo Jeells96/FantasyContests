@@ -1,0 +1,144 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useBank } from '../hooks/useBank';
+import { askToBeCheckedOff, markPaid, remindToPay } from '../lib/bank';
+import { formatWager } from '../lib/engine/wager';
+import type { Debt } from '../lib/engine/settlement';
+import { useSession } from '../state/SessionContext';
+
+/**
+ * Who owes you, and who you owe.
+ *
+ * A debt stays here until the person owed ticks it off. The person owed can
+ * nudge whoever has not paid; whoever has paid can ask to be ticked off. Both
+ * go straight to the other person as a notification. No money moves here.
+ */
+export function BankPage() {
+  const { uid, personKey, identity } = useSession();
+  const { contests, owedToMe, iOwe } = useBank(uid, personKey);
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const myName = identity?.displayName ?? 'Someone';
+  const idOf = (debt: Debt) => `${debt.contestId}:${debt.other.uid}`;
+  const markSent = (debt: Debt) => setSent((current) => new Set(current).add(idOf(debt)));
+
+  const owedTotal = owedToMe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
+  const oweTotal = iOwe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
+  // Unpaid first, newest first within each.
+  const order = (list: Debt[]) => [...list].sort((a, b) => Number(a.paid) - Number(b.paid) || b.at.localeCompare(a.at));
+
+  return (
+    <main className="page">
+      <h1 className="contest-title">Bank</h1>
+
+      <div className="bank-summary">
+        <div className="bank-summary__cell">
+          <span className="bank-summary__label">Owed to you</span>
+          <span className="bank-summary__amount bank-summary__amount--in num">{formatWager(owedTotal)}</span>
+        </div>
+        <div className="bank-summary__cell">
+          <span className="bank-summary__label">You owe</span>
+          <span className="bank-summary__amount bank-summary__amount--out num">{formatWager(oweTotal)}</span>
+        </div>
+      </div>
+
+      <div className="settings-label">Owed to you</div>
+      <div className="settings">
+        {owedToMe.length === 0 ? (
+          <div className="settings__row">
+            <span className="settings__text settings__sub" style={{ marginTop: 0 }}>
+              Nobody owes you anything.
+            </span>
+          </div>
+        ) : (
+          order(owedToMe).map((debt) => {
+            const contest = contests.find((c) => c.id === debt.contestId);
+            return (
+              <div className={`settings__row bank-row${debt.paid ? ' bank-row--paid' : ''}`} key={idOf(debt)}>
+                <span className="settings__text">
+                  <span className="bank-row__name">{debt.other.name}</span>
+                  <Link to={`/contest/${debt.contestId}`} className="settings__sub bank-row__contest">
+                    {debt.contestName}
+                  </Link>
+                  {!debt.paid ? (
+                    <button
+                      type="button"
+                      className="bank-row__action"
+                      disabled={sent.has(idOf(debt))}
+                      onClick={() => {
+                        markSent(debt);
+                        void remindToPay(debt, myName);
+                      }}
+                    >
+                      {sent.has(idOf(debt)) ? 'Reminder sent' : 'Send a reminder'}
+                    </button>
+                  ) : null}
+                </span>
+                <span className="bank-row__side">
+                  <span className="bank-row__amount num">{formatWager(debt.amount)}</span>
+                  <label className="bank-row__check">
+                    <input
+                      type="checkbox"
+                      checked={debt.paid}
+                      onChange={(event) => {
+                        if (contest) void markPaid(contest, debt.other.uid, event.target.checked, myName);
+                      }}
+                    />
+                    Paid
+                  </label>
+                </span>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div className="settings-label">You owe</div>
+      <div className="settings">
+        {iOwe.length === 0 ? (
+          <div className="settings__row">
+            <span className="settings__text settings__sub" style={{ marginTop: 0 }}>
+              You don't owe anyone.
+            </span>
+          </div>
+        ) : (
+          order(iOwe).map((debt) => (
+            <div className={`settings__row bank-row${debt.paid ? ' bank-row--paid' : ''}`} key={idOf(debt)}>
+              <span className="settings__text">
+                <span className="bank-row__name">{debt.other.name}</span>
+                <Link to={`/contest/${debt.contestId}`} className="settings__sub bank-row__contest">
+                  {debt.contestName}
+                </Link>
+                {debt.paid ? (
+                  <span className="settings__sub">They checked you off.</span>
+                ) : (
+                  <>
+                    <span className="settings__sub">Until {debt.other.name.split(' ')[0]} checks you off.</span>
+                    <button
+                      type="button"
+                      className="bank-row__action"
+                      disabled={sent.has(idOf(debt))}
+                      onClick={() => {
+                        markSent(debt);
+                        void askToBeCheckedOff(debt, myName);
+                      }}
+                    >
+                      {sent.has(idOf(debt)) ? 'Asked' : 'I paid — ask to be checked off'}
+                    </button>
+                  </>
+                )}
+              </span>
+              <span className="bank-row__side">
+                <span className="bank-row__amount num">{formatWager(debt.amount)}</span>
+                {debt.paid ? <span className="bank-row__paid">Paid ✓</span> : null}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+
+      <p className="tiny faint" style={{ marginTop: 14 }}>
+        No money moves through the app. This only keeps track of who has paid whom.
+      </p>
+    </main>
+  );
+}

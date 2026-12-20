@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { InboxList } from '../components/InboxList';
 import { useInbox } from '../hooks/useInbox';
-import { markInboxRead } from '../lib/push/inbox';
+import { clearInbox, markInboxRead } from '../lib/push/inbox';
 import { useSession } from '../state/SessionContext';
 
 /** Every notification this person has been sent, newest first. */
@@ -20,9 +20,20 @@ export function InboxPage() {
 
   return (
     <main className="page">
-      <h1 className="contest-title" style={{ marginBottom: 12 }}>
-        Your notifications
-      </h1>
+      <div className="row row--between" style={{ marginBottom: 12 }}>
+        <h1 className="contest-title">Your notifications</h1>
+        {items.length > 0 ? (
+          <button
+            type="button"
+            className="linkbtn"
+            onClick={() => {
+              if (window.confirm('Clear all your notifications?')) void clearInbox(personKey);
+            }}
+          >
+            Clear all
+          </button>
+        ) : null}
+      </div>
       <div className="settings">
         <InboxList items={items} lastSeen={seenBefore.current ?? null} />
       </div>

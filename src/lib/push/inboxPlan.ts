@@ -16,7 +16,7 @@ export interface InboxItem {
   body: string;
   /** Where tapping it goes, relative to the app. */
   url?: string;
-  kind: 'invite' | 'admin' | 'test';
+  kind: 'invite' | 'admin' | 'test' | 'result' | 'payment';
   tag?: string;
   /** ISO time it was sent. */
   at: string;

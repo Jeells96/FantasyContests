@@ -4,6 +4,7 @@ import { deleteContest, duplicateContest, patchContest } from '../lib/db';
 import { deriveStatus } from '../lib/engine/contestState';
 import { Banner } from './ui';
 import { PullLineButton } from './PullLineButton';
+import { finishContest } from '../lib/engine/finalize';
 import { hasSpread } from '../lib/engine/spread';
 import { useSession } from '../state/SessionContext';
 import type { Contest } from '../types';
@@ -54,7 +55,11 @@ export function OwnerControls({ contest }: { contest: Contest }) {
     setBusy(true);
     setError(null);
     try {
-      await patchContest(contest.id, { status: 'complete', finalizedAt: new Date().toISOString() });
+      // Records who won and who owes whom, and tells everyone, once.
+      const announced = await finishContest(contest);
+      if (!announced) {
+        await patchContest(contest.id, { status: 'complete', finalizedAt: contest.finalizedAt ?? new Date().toISOString() });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not finalize');
     } finally {

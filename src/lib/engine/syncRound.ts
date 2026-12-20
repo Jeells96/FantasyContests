@@ -1,9 +1,9 @@
-import { getContest, getEntries, getPool, getStandings, patchContest, writeLivePool } from '../db';
+import { getContest, getPool, patchContest, writeLivePool } from '../db';
 import { deriveStatus } from './contestState';
-import { buildLeaderboard, toResults } from './leaderboard';
 import { applyLiveResults, mergeScoringLog } from './liveSync';
 import { fetchLiveForGames } from '../providers';
 import { fetchPlayFeed } from '../sleeper/sync';
+import { finishContest } from './finalize';
 import { mergePlayFeed } from '../sleeper/feed';
 import type { Contest, ContestPlayer } from '../../types';
 
@@ -73,26 +73,10 @@ export async function runSyncRound(contestId: string, force = false): Promise<bo
  * Written once: a result that is already recorded is the one that stands.
  */
 async function recordResults(contest: Contest, players: ContestPlayer[]): Promise<void> {
-  if (contest.finalizedAt || (contest.results?.length ?? 0) > 0) return;
-  try {
-    const [entries, standings] = await Promise.all([getEntries(contest.id), getStandings(contest.id)]);
-    if (standings.length === 0) return;
-    const rows = buildLeaderboard({
-      contest,
-      standings,
-      entries,
-      players: new Map(players.map((player) => [player.id, player])),
-      selfUid: null,
-      locked: true,
-    });
-    await patchContest(contest.id, {
-      finalizedAt: new Date().toISOString(),
-      results: toResults(rows),
-    });
-  } catch {
-    // The result is still there to be read from the contest itself; recording
-    // it is a convenience for the list, never a thing worth failing a round for.
-  }
+  // A contest finished before results were announced keeps its old record and
+  // is not announced now, long after the fact.
+  if (contest.announcedAt || contest.finalizedAt) return;
+  await finishContest(contest, players);
 }
 
 /**

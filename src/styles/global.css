@@ -3454,3 +3454,165 @@ input::-webkit-date-and-time-value {
   background: var(--accent);
   border: 2px solid var(--bg-elev);
 }
+
+.settings-label__actions {
+  display: flex;
+  gap: 16px;
+}
+
+/* ------------------------------------------------------------------ bank -- */
+.bank-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.bank-summary__cell {
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  border: 1px solid var(--line-soft);
+}
+
+.bank-summary__label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.bank-summary__amount {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.bank-summary__amount--in {
+  color: var(--good);
+}
+
+.bank-summary__amount--out {
+  color: var(--text);
+}
+
+.bank-row {
+  align-items: flex-start;
+}
+
+.bank-row--paid {
+  opacity: 0.55;
+}
+
+.bank-row__name {
+  display: block;
+  font-weight: 600;
+}
+
+.bank-row__contest {
+  color: var(--text-faint);
+}
+
+.bank-row__action {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: left;
+}
+
+.bank-row__action:disabled {
+  color: var(--text-faint);
+}
+
+.bank-row__side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.bank-row__amount {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bank-row__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.bank-row__check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--good);
+}
+
+.bank-row__paid {
+  font-size: 13px;
+  color: var(--good);
+  font-weight: 600;
+}
+
+/* Money waiting either way: a green count on the Bank row, a green dot on the tab. */
+.bank-badge {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--good);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+.tabbar__dot--money {
+  right: auto;
+  left: -3px;
+  background: var(--good);
+}
+
+/* ------------------------------------------------------- admin contests -- */
+.admin-contests {
+  display: grid;
+}
+
+.admin-contest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.admin-contest:first-child {
+  border-top: none;
+}
+
+.admin-contest__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.admin-contest__name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-contest .btn {
+  flex: none;
+}

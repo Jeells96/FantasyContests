@@ -14,6 +14,7 @@ import { allGamesFinal, deriveStatus } from '../lib/engine/contestState';
 import { buildLeaderboard, toResults } from '../lib/engine/leaderboard';
 import { applyLiveResults, mergeScoringLog } from '../lib/engine/liveSync';
 import { fetchPlayFeed } from '../lib/sleeper/sync';
+import { finishContest } from '../lib/engine/finalize';
 import { mergePlayFeed } from '../lib/sleeper/feed';
 import { fetchLiveForGames } from '../lib/providers';
 import { useSession } from '../state/SessionContext';
@@ -128,12 +129,18 @@ export function ContestLivePage() {
         selfUid: null,
         locked: true,
       });
-      await patchContest(contestId, {
-        status: 'complete',
-        finalizedAt: new Date().toISOString(),
-        results: toResults(rows),
-      });
-      append(`Finalized with ${rows.length} entries. Winner: ${rows[0]?.displayName ?? 'n/a'}`);
+      // Records the result and the money, and announces it once.
+      const announced = await finishContest(contest, players);
+      if (!announced) {
+        await patchContest(contestId, {
+          status: 'complete',
+          finalizedAt: contest.finalizedAt ?? new Date().toISOString(),
+          ...(contest.results?.length ? {} : { results: toResults(rows) }),
+        });
+      }
+      append(
+        `Finalized with ${rows.length} entries. Winner: ${rows[0]?.displayName ?? 'n/a'}${announced ? ' · announced' : ''}`,
+      );
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Finalize failed');

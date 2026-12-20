@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { deviceId } from '../lib/identity';
-import { isSubscribed, pushSupport, sendTestToSelf, subscribe, unsubscribe } from '../lib/push/notify';
+import { isSubscribed, pushSupport, subscribe, unsubscribe } from '../lib/push/notify';
 
 /**
  * The invite-alerts switch, as a settings row.
@@ -40,8 +40,7 @@ export function NotifyToggle({ personKey }: { personKey: string }) {
           setNote(result.reason ?? 'Could not turn notifications on.');
         } else {
           setOn(true);
-          const queued = await sendTestToSelf(personKey);
-          setNote(queued ? 'A test notification is on its way.' : null);
+          setNote('Notifications are on.');
         }
       }
     } finally {

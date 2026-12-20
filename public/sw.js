@@ -33,6 +33,17 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       await self.registration.showNotification(title, options);
+      // The number on the Home Screen icon: how many notifications are still
+      // waiting. Counted rather than incremented, so dismissing one and getting
+      // another never leaves the badge drifting from what is actually there.
+      if (self.navigator && 'setAppBadge' in self.navigator) {
+        try {
+          const waiting = await self.registration.getNotifications();
+          await self.navigator.setAppBadge(Math.max(1, waiting.length));
+        } catch (error) {
+          /* badges are a nicety; never lose the notification over one */
+        }
+      }
       // An app that is already open should not need the notification tapped to
       // know something arrived, so tell any live tab as well.
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

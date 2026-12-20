@@ -32,6 +32,7 @@ function loadWorker() {
   const opened: string[] = [];
   const navigated: string[] = [];
   let focused = false;
+  const badges: number[] = [];
   let claimed = false;
   let skipped = false;
 
@@ -44,6 +45,7 @@ function loadWorker() {
         shown.push({ title, options });
         return Promise.resolve();
       },
+      getNotifications: () => Promise.resolve(shown.map(() => ({}))),
     },
     clients: {
       matchAll: () => Promise.resolve(windows),
@@ -53,6 +55,12 @@ function loadWorker() {
       },
       claim: () => {
         claimed = true;
+        return Promise.resolve();
+      },
+    },
+    navigator: {
+      setAppBadge: (count: number) => {
+        badges.push(count);
         return Promise.resolve();
       },
     },
@@ -82,6 +90,7 @@ function loadWorker() {
     navigated,
     windows,
     state: () => ({ claimed, skipped, focused }),
+    badges,
     addWindow: (url: string) =>
       windows.push({
         url,
@@ -122,6 +131,9 @@ void (async () => {
     );
     check('tapping it knows where to go', (shown?.options.data as { url: string })?.url === payload.url);
     check('an open app is told as well', worker.posted.length === 1);
+    check('the Home Screen icon gets a badge', worker.badges[0] === 1, JSON.stringify(worker.badges));
+    await worker.fire('push', { data: { json: () => ({ ...payload, tag: 'invite-other' }) } });
+    check('a second one counts up', worker.badges[1] === 2, JSON.stringify(worker.badges));
     check(
       'the message carries the payload',
       JSON.stringify((worker.posted[0] as { payload: unknown })?.payload) === JSON.stringify(payload),

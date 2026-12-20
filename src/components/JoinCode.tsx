@@ -26,7 +26,7 @@ export function JoinCode({ contest, compact = false }: { contest: Contest; compa
 
   async function share() {
     const link = inviteLink(contest);
-    const text = `Join "${contest.name}" on Fantasy Contests`;
+    const text = `Join "${contest.name}" on Jaren's Fantasy Contests`;
     try {
       if (navigator.share) {
         await navigator.share({ title: contest.name, text, url: link });

@@ -42,12 +42,8 @@ export function LeaderboardList({
           Rosters and spread picks stay hidden until the first game starts. Scoring begins at lock.
         </div>
       ) : (
-        <button
-          type="button"
-          className={`btn btn--sm${showAll ? ' btn--primary' : ''}`}
-          onClick={() => setShowAll((value) => !value)}
-        >
-          {showAll ? 'Hide all rosters' : 'Show every roster'}
+        <button type="button" className="linkbtn" onClick={() => setShowAll((value) => !value)}>
+          {showAll ? 'Hide rosters' : 'Show every roster'}
         </button>
       )}
 

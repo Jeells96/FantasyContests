@@ -415,17 +415,10 @@ export function ContestBuilderPage() {
   return (
     <main className="page page--wide">
       <div className="stack stack--lg">
-        <div>
-          <div className="eyebrow">{editing ? 'Your contest' : 'New contest'}</div>
-          <h1 style={{ fontSize: 22, fontWeight: 900 }}>{editing ? 'Edit contest' : 'Start a contest'}</h1>
-          <p className="tiny muted" style={{ margin: '6px 0 0' }}>
-            Choose games and rules. Player pools, salaries, the salary cap and cross-sport normalization are
-            calculated for you.
-          </p>
-        </div>
+        <h1 className="contest-title">{editing ? 'Edit contest' : 'New contest'}</h1>
 
         <div className="tabs">
-          {['1 · Games', '2 · Player pool', '3 · Rules', '4 · Publish'].map((label, index) => (
+          {['Games', 'Players', 'Rules', 'Publish'].map((label, index) => (
             <button
               key={label}
               type="button"

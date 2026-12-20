@@ -1,43 +1,119 @@
 /* ---------------------------------------------------------------- tokens ---- */
+/*
+ * Jaren's Fantasy Contests: navy and red from the logo, on a plain ground that
+ * follows the phone's own light or dark setting.
+ *
+ * Red is the brand colour — selection, the active tab, primary buttons, live.
+ * Green is kept for one job only, points gained, so a score going up never
+ * looks like the same thing as a tab being selected.
+ *
+ * Colours used at partial strength are stored as bare channels (--x-rgb) so
+ * rgba(var(--x-rgb), 0.12) follows the theme like everything else.
+ */
 :root {
-  /*
-   * The palette is shared with the Fantasy Football site so the two read as one
-   * product: a near-black ground, yellow for chrome, and a separate green kept
-   * for points and wins. Yellow is the brand colour, not a success colour —
-   * conflating the two is how "your score went up" and "this tab is selected"
-   * end up looking identical.
-   */
-  --bg: #0a0d12;
-  --bg-elev: #111520;
-  --bg-elev-2: #161c2a;
-  --bg-elev-3: #1e2740;
-  --line: #1e2740;
-  --line-soft: #161c2a;
-  --text: #e8eaf0;
-  --text-dim: #8a93b0;
-  --text-faint: #5a6280;
-  /* Chrome: tabs, buttons, eyebrows, the newest batch of plays. */
-  --accent: #e8c84a;
-  --accent-dim: #c9a92c;
-  --accent-deep: #8a7314;
-  /* Points, gains and wins. */
-  --good: #4ae8a0;
-  --brand: #4a9de8;
-  --brand-deep: #2a6fb5;
-  --warn: #f0a93a;
-  --bad: #e84a6a;
-  --live: #e84a6a;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --radius-lg: 22px;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* The top bar is navy in both themes, as the logo is. */
+  --bar: #011a3c;
+  --bar-line: #0b2550;
+  --bar-text: #ffffff;
+  --bar-dim: #9fb0cf;
+
+  --bg: #f2f3f6;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f5f6f8;
+  --bg-elev-3: #e8eaef;
+  --line: #dcdfe6;
+  --line-soft: #e9ebf0;
+  --text: #0d1526;
+  --text-dim: #4a5367;
+  --text-faint: #7b8497;
+
+  --accent: #e1252c;
+  --accent-rgb: 225, 37, 44;
+  --accent-dim: #c41f26;
+  --accent-deep: #9e171d;
+  --on-accent: #ffffff;
+
+  --good: #108a43;
+  --good-rgb: 16, 138, 67;
+  --bad: #d42a2f;
+  --bad-rgb: 212, 42, 47;
+  --warn: #b26a00;
+  --warn-rgb: 214, 140, 20;
+  --brand: #011a3c;
+  --brand-rgb: 1, 26, 60;
+  --brand-deep: #000f26;
+  --live: #e1252c;
+  --fg-rgb: 13, 21, 38;
+  --scrim: rgba(1, 10, 25, 0.45);
+
+  --nfl: #1f5fd1;
+  --nfl-rgb: 31, 95, 209;
+  --ncaaf: #6b3fd4;
+  --ncaaf-rgb: 107, 63, 212;
+  --mlb: #c2410c;
+  --mlb-rgb: 194, 65, 12;
+  --nba: #a86a12;
+  --nba-rgb: 168, 106, 18;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+  --shadow: 0 8px 24px rgba(13, 21, 38, 0.14);
+  --shadow-sm: 0 1px 2px rgba(13, 21, 38, 0.06);
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --nfl: #6ea8ff;
-  --ncaaf: #b18eff;
-  --mlb: #ff8f6e;
-  --nba: #ffce6e;
-  color-scheme: dark;
+  --tabbar-h: 56px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar: #011a3c;
+    --bar-line: #0e2a57;
+
+    --bg: #060c18;
+    --bg-elev: #0f1729;
+    --bg-elev-2: #152037;
+    --bg-elev-3: #1d2944;
+    --line: #233049;
+    --line-soft: #18233a;
+    --text: #eef1f7;
+    --text-dim: #a6afc3;
+    --text-faint: #6d7790;
+
+    --accent: #ff3b42;
+    --accent-rgb: 255, 59, 66;
+    --accent-dim: #e0262d;
+    --accent-deep: #a0151b;
+
+    --good: #2fd27a;
+    --good-rgb: 47, 210, 122;
+    --bad: #ff5a5f;
+    --bad-rgb: 255, 90, 95;
+    --warn: #f5b041;
+    --warn-rgb: 245, 176, 65;
+    /* Navy disappears on a navy ground, so brand text and tints go lighter. */
+    --brand: #7ea6f5;
+    --brand-rgb: 126, 166, 245;
+    --brand-deep: #3f6fd0;
+    --live: #ff3b42;
+    --fg-rgb: var(--fg-rgb);
+    --scrim: rgba(0, 0, 0, 0.6);
+
+    --nfl: #6ea8ff;
+    --nfl-rgb: var(--nfl-rgb);
+    --ncaaf: #b18eff;
+    --ncaaf-rgb: var(--ncaaf-rgb);
+    --mlb: #ff8f6e;
+    --mlb-rgb: var(--mlb-rgb);
+    --nba: #ffce6e;
+    --nba-rgb: var(--nba-rgb);
+
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
 }
 
 * {
@@ -51,19 +127,14 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font);
   font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
 }
 
-body {
-  background-image:
-    radial-gradient(1200px 600px at 15% -10%, rgba(232, 200, 74, 0.07), transparent 60%),
-    radial-gradient(900px 500px at 95% 0%, rgba(74, 157, 232, 0.06), transparent 55%);
-  background-attachment: fixed;
-}
+
 
 #root {
   min-height: 100vh;
@@ -93,11 +164,10 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: 'Bebas Neue', 'DM Sans', sans-serif;
-  letter-spacing: 0.02em;
   margin: 0;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 /* ---------------------------------------------------------------- layout ---- */
@@ -107,54 +177,120 @@ h4 {
   min-height: 100dvh;
 }
 
+/*
+ * The navy bar at the top. The app draws under the iPhone's status bar (that
+ * is what makes the bar run to the very top of the screen), so the bar is
+ * padded down by exactly the status bar's height — without that, the clock
+ * sits on top of the logo.
+ */
 .appbar {
   position: sticky;
   top: 0;
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  /* Opaque so nothing shows through it as the page scrolls under. Its own
-     contents never change, so unlike the salary bar it can hold a layer. */
-  background: var(--bg);
-  border-bottom: 1px solid var(--line-soft);
-  transform: translateZ(0);
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) 16px 10px;
+  min-height: calc(52px + var(--safe-top));
+  background: var(--bar);
+  color: var(--bar-text);
+  border-bottom: 1px solid var(--bar-line);
+}
+
+.appbar__brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.appbar__brand img {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+
+.appbar__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--bar-text);
+  font-size: 16px;
+  font-weight: 600;
+  margin-left: -6px;
+  padding: 4px 6px;
+}
+
+.appbar__back svg {
+  width: 22px;
+  height: 22px;
 }
 
 .appbar__title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  flex: 1;
   min-width: 0;
+  text-align: center;
   font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.appbar > .tiny {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.appbar__logo {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, var(--brand), var(--brand-deep));
-  font-size: 14px;
-  font-weight: 900;
 }
 
 .appbar__spacer {
   flex: 1;
+}
+
+.appbar__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--bar-text);
+}
+
+.appbar__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* The bottom tab bar on the top-level screens, as in any phone app. */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: flex;
+  padding: 6px 8px calc(6px + var(--safe-bottom));
+  background: var(--bg-elev);
+  border-top: 1px solid var(--line);
+}
+
+.tabbar__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.tabbar__item svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tabbar__item--on {
+  color: var(--accent);
+}
+
+/* Screens with the tab bar keep their last row clear of it. */
+.has-tabbar .page {
+  padding-bottom: calc(var(--tabbar-h) + 28px + var(--safe-bottom));
 }
 
 .page {
@@ -229,10 +365,9 @@ h4 {
 
 /* ------------------------------------------------------------------ text ---- */
 .eyebrow {
-  font-family: 'DM Mono', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-faint);
 }
@@ -249,15 +384,9 @@ h4 {
   font-size: 12px;
 }
 
-/*
- * Numbers are monospaced throughout, which is most of where the Fantasy
- * Football site's character comes from: scores, salaries and clocks line up
- * into columns instead of wandering with the glyph widths.
- */
+/* Figures keep equal widths so scores and salaries line up in columns. */
 .num {
-  font-family: 'DM Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
 }
 
 .center {
@@ -266,7 +395,7 @@ h4 {
 
 /* ----------------------------------------------------------------- cards ---- */
 .card {
-  background: linear-gradient(180deg, var(--bg-elev) 0%, rgba(15, 21, 38, 0.72) 100%);
+  background: var(--bg-elev);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
   padding: 14px;
@@ -318,32 +447,32 @@ h4 {
 
 .pill--nfl {
   color: var(--nfl);
-  border-color: rgba(110, 168, 255, 0.4);
-  background: rgba(110, 168, 255, 0.12);
+  border-color: rgba(var(--nfl-rgb), 0.4);
+  background: rgba(var(--nfl-rgb), 0.12);
 }
 
 .pill--ncaaf {
   color: var(--ncaaf);
-  border-color: rgba(177, 142, 255, 0.4);
-  background: rgba(177, 142, 255, 0.12);
+  border-color: rgba(var(--ncaaf-rgb), 0.4);
+  background: rgba(var(--ncaaf-rgb), 0.12);
 }
 
 .pill--mlb {
   color: var(--mlb);
-  border-color: rgba(255, 143, 110, 0.4);
-  background: rgba(255, 143, 110, 0.12);
+  border-color: rgba(var(--mlb-rgb), 0.4);
+  background: rgba(var(--mlb-rgb), 0.12);
 }
 
 .pill--nba {
   color: var(--nba);
-  border-color: rgba(255, 206, 110, 0.4);
-  background: rgba(255, 206, 110, 0.12);
+  border-color: rgba(var(--nba-rgb), 0.4);
+  background: rgba(var(--nba-rgb), 0.12);
 }
 
 .pill--open {
   color: var(--good);
-  border-color: rgba(74, 232, 160, 0.4);
-  background: rgba(74, 232, 160, 0.12);
+  border-color: rgba(var(--good-rgb), 0.4);
+  background: rgba(var(--good-rgb), 0.12);
 }
 
 .pill--live {
@@ -358,14 +487,14 @@ h4 {
 
 .pill--warn {
   color: var(--warn);
-  border-color: rgba(240, 169, 58, 0.4);
-  background: rgba(240, 169, 58, 0.12);
+  border-color: rgba(var(--warn-rgb), 0.4);
+  background: rgba(var(--warn-rgb), 0.12);
 }
 
 .pill--bad {
   color: var(--bad);
-  border-color: rgba(232, 74, 106, 0.4);
-  background: rgba(232, 74, 106, 0.12);
+  border-color: rgba(var(--bad-rgb), 0.4);
+  background: rgba(var(--bad-rgb), 0.12);
 }
 
 .dot {
@@ -391,17 +520,17 @@ h4 {
   justify-content: center;
   gap: 7px;
   padding: 10px 16px;
-  border-radius: 11px;
-  background: var(--bg-elev-2);
+  border-radius: 10px;
+  background: var(--bg-elev);
   border: 1px solid var(--line);
-  font-size: 14px;
-  font-weight: 700;
-  transition: filter 0.14s ease, transform 0.1s ease;
-  min-height: 42px;
+  font-size: 15px;
+  font-weight: 600;
+  transition: opacity 0.14s ease;
+  min-height: 44px;
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.98);
+  opacity: 0.75;
 }
 
 .btn:disabled {
@@ -410,15 +539,15 @@ h4 {
 }
 
 .btn--primary {
-  background: linear-gradient(140deg, var(--brand), var(--brand-deep));
+  background: var(--accent);
   border-color: transparent;
   color: #fff;
 }
 
 .btn--go {
-  background: linear-gradient(140deg, var(--good), var(--accent-deep));
+  background: var(--good);
   border-color: transparent;
-  color: #04240f;
+  color: #fff;
 }
 
 .salarybar .btn {
@@ -428,7 +557,7 @@ h4 {
 
 .btn--danger {
   color: var(--bad);
-  border-color: rgba(232, 74, 106, 0.35);
+  border-color: rgba(var(--bad-rgb), 0.35);
 }
 
 .btn--ghost {
@@ -436,10 +565,10 @@ h4 {
 }
 
 .btn--sm {
-  padding: 6px 11px;
+  padding: 6px 12px;
   min-height: 34px;
-  font-size: 13px;
-  border-radius: 9px;
+  font-size: 14px;
+  border-radius: 8px;
 }
 
 .btn--block {
@@ -469,8 +598,8 @@ h4 {
 .select {
   width: 100%;
   padding: 11px 12px;
-  border-radius: 11px;
-  background: var(--bg-elev-2);
+  border-radius: 10px;
+  background: var(--bg-elev);
   border: 1px solid var(--line);
   outline: none;
   transition: border-color 0.14s ease;
@@ -502,13 +631,13 @@ h4 {
 
 .toggle input {
   appearance: none;
-  width: 42px;
-  height: 24px;
+  width: 51px;
+  height: 31px;
   border-radius: 999px;
   background: var(--bg-elev-3);
-  border: 1px solid var(--line);
+  border: none;
   position: relative;
-  transition: background 0.16s ease;
+  transition: background 0.2s ease;
   flex: none;
 }
 
@@ -517,33 +646,28 @@ h4 {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 27px;
+  height: 27px;
   border-radius: 50%;
-  background: var(--text-dim);
-  transition: transform 0.16s ease, background 0.16s ease;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
 }
 
 .toggle input:checked {
-  background: rgba(74, 232, 160, 0.25);
-  border-color: var(--accent);
+  background: var(--good);
 }
 
 .toggle input:checked::after {
-  transform: translateX(18px);
-  background: var(--accent);
+  transform: translateX(20px);
 }
 
 /* ------------------------------------------------------------------ tabs ---- */
 .tabs {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--bg-elev);
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
   overflow-x: auto;
   scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
 }
 
 .tabs::-webkit-scrollbar {
@@ -553,25 +677,32 @@ h4 {
 .tab {
   flex: 1;
   min-width: max-content;
-  padding: 8px 14px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-dim);
+  padding: 12px 12px 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-faint);
   white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
 }
 
-/* Small phones: tighten the tabs so every one is reachable without swiping. */
 @media (max-width: 360px) {
   .tab {
-    padding: 8px 8px;
-    font-size: 12.5px;
+    padding: 12px 8px 10px;
+    font-size: 14px;
   }
 }
 
 .tab--active {
-  background: var(--accent);
-  color: #10140a;
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tab__count {
+  margin-left: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-faint);
 }
 
 /* ---------------------------------------------------------- player cards ---- */
@@ -593,8 +724,8 @@ h4 {
 }
 
 .player--selected {
-  border-color: var(--accent);
-  background: linear-gradient(90deg, rgba(74, 232, 160, 0.13), rgba(15, 21, 38, 0.6) 60%);
+  border-color: var(--brand);
+  background: rgba(var(--brand-rgb), 0.07);
 }
 
 .player--unaffordable {
@@ -606,7 +737,7 @@ h4 {
 }
 
 .player--scoring {
-  border-color: rgba(240, 169, 58, 0.55);
+  border-color: rgba(var(--warn-rgb), 0.55);
 }
 
 .player__shot {
@@ -800,9 +931,9 @@ h4 {
   margin-top: 8px;
   padding: 6px 9px;
   border-radius: 8px;
-  background: rgba(240, 169, 58, 0.12);
-  border: 1px solid rgba(240, 169, 58, 0.35);
-  color: #ffe6a8;
+  background: rgba(var(--warn-rgb), 0.12);
+  border: 1px solid rgba(var(--warn-rgb), 0.35);
+  color: var(--warn);
   font-size: 12px;
   font-weight: 600;
 }
@@ -846,7 +977,7 @@ h4 {
 .meter__fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-dim));
+  background: var(--accent);
   transition: width 0.25s ease;
 }
 
@@ -873,7 +1004,7 @@ h4 {
 
 .slot--active {
   border-color: var(--brand);
-  box-shadow: 0 0 0 2px rgba(74, 157, 232, 0.18);
+  box-shadow: 0 0 0 2px rgba(var(--brand-rgb), 0.18);
 }
 
 .slot__tag {
@@ -905,8 +1036,8 @@ h4 {
 }
 
 .lb-row--self {
-  border-color: rgba(74, 157, 232, 0.55);
-  background: linear-gradient(90deg, rgba(74, 157, 232, 0.12), var(--bg-elev) 55%);
+  border-color: rgba(var(--brand-rgb), 0.55);
+  background: rgba(var(--brand-rgb), 0.06);
 }
 
 .lb-row--leader .lb-rank {
@@ -970,8 +1101,7 @@ h4 {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(3, 6, 14, 0.7);
-  backdrop-filter: blur(3px);
+  background: var(--scrim);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1043,30 +1173,22 @@ h4 {
   border-radius: 16px;
   /* Fully opaque: the overlay sits above page content and must never let it
      show through. */
-  background: linear-gradient(135deg, #1f2947, #0c1221);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  background: var(--bg-elev);
+  border: 1px solid rgba(var(--fg-rgb), 0.14);
+  box-shadow: var(--shadow);
   animation: score-in 0.42s cubic-bezier(0.16, 1.2, 0.3, 1), score-out 0.4s ease 3.4s forwards;
   overflow: hidden;
   position: relative;
 }
 
-.score-pop__card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.22), transparent 80%);
-  transform: translateX(-120%);
-  animation: sheen 1.1s ease 0.24s;
-}
 
 .score-pop__card--big {
-  border-color: rgba(240, 169, 58, 0.7);
-  box-shadow: 0 18px 44px rgba(240, 169, 58, 0.24), 0 18px 44px rgba(0, 0, 0, 0.5);
+  border-color: rgba(var(--warn-rgb), 0.7);
+  box-shadow: var(--shadow);
 }
 
 .score-pop__card--bad {
-  border-color: rgba(232, 74, 106, 0.6);
+  border-color: rgba(var(--bad-rgb), 0.6);
 }
 
 .score-pop__shot {
@@ -1156,7 +1278,7 @@ h4 {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.2);
+  border: 2px solid rgba(var(--fg-rgb), 0.2);
   border-top-color: var(--text);
   animation: spin 0.7s linear infinite;
 }
@@ -1182,21 +1304,21 @@ h4 {
 }
 
 .banner--warn {
-  border-color: rgba(240, 169, 58, 0.4);
-  background: rgba(240, 169, 58, 0.1);
-  color: #ffe6a8;
+  border-color: rgba(var(--warn-rgb), 0.4);
+  background: rgba(var(--warn-rgb), 0.1);
+  color: var(--warn);
 }
 
 .banner--bad {
-  border-color: rgba(232, 74, 106, 0.4);
-  background: rgba(232, 74, 106, 0.1);
-  color: #ffd4d4;
+  border-color: rgba(var(--bad-rgb), 0.4);
+  background: rgba(var(--bad-rgb), 0.1);
+  color: var(--bad);
 }
 
 .banner--ok {
-  border-color: rgba(74, 232, 160, 0.4);
-  background: rgba(74, 232, 160, 0.1);
-  color: #c9f7d8;
+  border-color: rgba(var(--good-rgb), 0.4);
+  background: rgba(var(--good-rgb), 0.1);
+  color: var(--good);
 }
 
 .scroll-x {
@@ -1268,8 +1390,8 @@ h4 {
   place-items: center;
   padding: 1px 6px;
   border-radius: 5px;
-  background: linear-gradient(140deg, var(--warn), #f59e0b);
-  color: #2a1a00;
+  background: var(--warn);
+  color: #fff;
   font-size: 9.5px;
   font-weight: 900;
   letter-spacing: 0.06em;
@@ -1286,13 +1408,13 @@ h4 {
 }
 
 .player--captain {
-  border-color: rgba(240, 169, 58, 0.6);
-  background: linear-gradient(90deg, rgba(240, 169, 58, 0.14), rgba(15, 21, 38, 0.6) 60%);
+  border-color: rgba(var(--warn-rgb), 0.6);
+  background: rgba(var(--warn-rgb), 0.1);
 }
 
 .slot--captain {
-  border-color: rgba(240, 169, 58, 0.55);
-  background: linear-gradient(90deg, rgba(240, 169, 58, 0.1), var(--bg-elev-2) 60%);
+  border-color: rgba(var(--warn-rgb), 0.55);
+  background: rgba(var(--warn-rgb), 0.1);
 }
 
 .player__salary--captain {
@@ -1301,8 +1423,8 @@ h4 {
 
 /* --------------------------------------------------------- how it works ---- */
 .howto {
-  border-color: rgba(74, 157, 232, 0.35);
-  background: linear-gradient(180deg, rgba(74, 157, 232, 0.1), rgba(15, 21, 38, 0.6));
+  border-color: rgba(var(--brand-rgb), 0.35);
+  background: var(--bg-elev);
 }
 
 .howto__list {
@@ -1325,8 +1447,8 @@ h4 {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-color: rgba(74, 232, 160, 0.4);
-  background: linear-gradient(180deg, rgba(74, 232, 160, 0.1), rgba(15, 21, 38, 0.6));
+  border-color: rgba(var(--good-rgb), 0.4);
+  background: var(--bg-elev);
 }
 
 .teamname__value {
@@ -1360,17 +1482,17 @@ h4 {
 
 .pick--picked {
   border-color: var(--brand);
-  background: rgba(74, 157, 232, 0.16);
+  background: rgba(var(--brand-rgb), 0.16);
 }
 
 .pick--won {
   border-color: var(--good);
-  background: rgba(74, 232, 160, 0.16);
+  background: rgba(var(--good-rgb), 0.16);
 }
 
 .pick--lost {
-  border-color: rgba(232, 74, 106, 0.5);
-  background: rgba(232, 74, 106, 0.1);
+  border-color: rgba(var(--bad-rgb), 0.5);
+  background: rgba(var(--bad-rgb), 0.1);
 }
 
 .pick__head {
@@ -1415,8 +1537,8 @@ h4 {
   margin-left: 5px;
   padding: 1px 5px;
   border-radius: 6px;
-  background: rgba(74, 232, 160, 0.18);
-  border: 1px solid rgba(74, 232, 160, 0.5);
+  background: rgba(var(--good-rgb), 0.18);
+  border: 1px solid rgba(var(--good-rgb), 0.5);
   color: var(--good);
   font-size: 11px;
   font-weight: 900;
@@ -1436,11 +1558,11 @@ h4 {
 }
 
 .player--scored {
-  border-color: rgba(74, 232, 160, 0.55);
+  border-color: rgba(var(--good-rgb), 0.55);
 }
 
 .slot--scored {
-  border-color: rgba(74, 232, 160, 0.5);
+  border-color: rgba(var(--good-rgb), 0.5);
 }
 
 /* --------------------------------------------------------- scoring feed --- */
@@ -1456,8 +1578,8 @@ h4 {
 }
 
 .feed--scored {
-  border-color: rgba(74, 232, 160, 0.45);
-  background: linear-gradient(90deg, rgba(74, 232, 160, 0.1), var(--bg-elev) 60%);
+  border-color: rgba(var(--good-rgb), 0.45);
+  background: rgba(var(--good-rgb), 0.07);
 }
 
 .feed__shot {
@@ -1530,9 +1652,9 @@ h4 {
 }
 
 .owner-tag--self {
-  border-color: rgba(74, 157, 232, 0.5);
-  background: rgba(74, 157, 232, 0.14);
-  color: #cfdcff;
+  border-color: rgba(var(--brand-rgb), 0.5);
+  background: rgba(var(--brand-rgb), 0.14);
+  color: var(--brand);
 }
 
 .owner-tag__cpt {
@@ -1559,12 +1681,12 @@ h4 {
 }
 
 .rg-card--self {
-  border-color: rgba(74, 157, 232, 0.6);
-  background: linear-gradient(180deg, rgba(74, 157, 232, 0.12), var(--bg-elev) 70%);
+  border-color: rgba(var(--brand-rgb), 0.6);
+  background: rgba(var(--brand-rgb), 0.06);
 }
 
 .rg-card--leader {
-  border-color: rgba(240, 169, 58, 0.5);
+  border-color: rgba(var(--warn-rgb), 0.5);
 }
 
 .rg-head {
@@ -1589,8 +1711,8 @@ h4 {
 }
 
 .rg-card--leader .rg-rank {
-  background: linear-gradient(140deg, var(--warn), #f59e0b);
-  color: #2a1a00;
+  background: var(--warn);
+  color: #fff;
 }
 
 .rg-name {
@@ -1640,7 +1762,7 @@ h4 {
 }
 
 .rg-line--scored {
-  background: rgba(74, 232, 160, 0.16);
+  background: rgba(var(--good-rgb), 0.16);
 }
 
 .rg-player {
@@ -1714,17 +1836,17 @@ h4 {
 
 /* ------------------------------------------------- scoreboard stamp ------- */
 .delta-pop--down {
-  background: rgba(232, 74, 106, 0.16);
-  border-color: rgba(232, 74, 106, 0.5);
+  background: rgba(var(--bad-rgb), 0.16);
+  border-color: rgba(var(--bad-rgb), 0.5);
   color: var(--bad);
 }
 
 .player--dropped {
-  border-color: rgba(232, 74, 106, 0.45);
+  border-color: rgba(var(--bad-rgb), 0.45);
 }
 
 .rg-line--dropped {
-  background: rgba(232, 74, 106, 0.14);
+  background: rgba(var(--bad-rgb), 0.14);
 }
 
 .rg-delta--down {
@@ -1737,8 +1859,8 @@ h4 {
 }
 
 .feed--down {
-  border-color: rgba(232, 74, 106, 0.4);
-  background: linear-gradient(90deg, rgba(232, 74, 106, 0.09), var(--bg-elev) 60%);
+  border-color: rgba(var(--bad-rgb), 0.4);
+  background: rgba(var(--bad-rgb), 0.06);
 }
 
 .board {
@@ -1763,7 +1885,7 @@ h4 {
 
 .board__cell--score {
   color: var(--text);
-  background: #0a0f1d;
+  background: var(--bg-elev-2);
 }
 
 /* ---------- Live scoreboard strip (above the contest tabs) ---------- */
@@ -1810,14 +1932,14 @@ h4 {
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--live);
-  box-shadow: 0 0 0 0 rgba(232, 74, 106, 0.55);
+  box-shadow: 0 0 0 0 rgba(var(--bad-rgb), 0.55);
   animation: ss-pulse 1.6s ease-out infinite;
 }
 
 @keyframes ss-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(232, 74, 106, 0.55); opacity: 1; }
-  70% { box-shadow: 0 0 0 7px rgba(232, 74, 106, 0); opacity: 0.65; }
-  100% { box-shadow: 0 0 0 0 rgba(232, 74, 106, 0); opacity: 1; }
+  0% { box-shadow: 0 0 0 0 rgba(var(--bad-rgb), 0.55); opacity: 1; }
+  70% { box-shadow: 0 0 0 7px rgba(var(--bad-rgb), 0); opacity: 0.65; }
+  100% { box-shadow: 0 0 0 0 rgba(var(--bad-rgb), 0); opacity: 1; }
 }
 
 .ss-track {
@@ -1840,11 +1962,11 @@ h4 {
   padding: 7px 9px 8px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
-  background: linear-gradient(180deg, var(--bg-elev-2), var(--bg-elev));
+  background: var(--bg-elev);
 }
 
 .ss-card--live {
-  border-color: rgba(232, 74, 106, 0.4);
+  border-color: rgba(var(--bad-rgb), 0.4);
 }
 
 .ss-head {
@@ -2133,8 +2255,8 @@ h4 {
 }
 
 .pill--alert {
-  border-color: rgba(240, 169, 58, 0.55);
-  background: rgba(240, 169, 58, 0.14);
+  border-color: rgba(var(--warn-rgb), 0.55);
+  background: rgba(var(--warn-rgb), 0.14);
   color: var(--warn);
   font-weight: 900;
 }
@@ -2169,17 +2291,17 @@ h4 {
 }
 
 .rg-pick--won {
-  border-color: rgba(74, 232, 160, 0.5);
+  border-color: rgba(var(--good-rgb), 0.5);
   color: var(--good);
 }
 
 .rg-pick--lost {
-  border-color: rgba(232, 74, 106, 0.45);
+  border-color: rgba(var(--bad-rgb), 0.45);
   color: var(--bad);
 }
 
 .rg-pick--push {
-  border-color: rgba(240, 169, 58, 0.45);
+  border-color: rgba(var(--warn-rgb), 0.45);
   color: var(--warn);
 }
 
@@ -2258,7 +2380,7 @@ h4 {
 
 .cpt-toggle--on {
   border-color: var(--warn);
-  background: rgba(240, 169, 58, 0.16);
+  background: rgba(var(--warn-rgb), 0.16);
   color: var(--warn);
 }
 
@@ -2267,28 +2389,27 @@ h4 {
 }
 
 /* A finished contest, reduced to its result so a season of them stays short. */
+/* A finished contest: same row as the others, result on the right. */
 .done-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-elev-1);
-  margin-bottom: 6px;
+  gap: 12px;
+  padding: 13px 14px;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--line-soft);
 }
 .done-row:active { background: var(--bg-elev-2); }
-.done-row__main { min-width: 0; display: grid; gap: 1px; }
+.done-row__main { min-width: 0; display: grid; gap: 2px; }
 .done-row__name {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.done-row__result { flex: none; display: grid; justify-items: end; gap: 1px; }
-.done-row__winner { font-size: 12.5px; font-weight: 800; color: var(--text-muted); }
+.done-row__result { flex: none; display: grid; justify-items: end; gap: 2px; }
+.done-row__winner { font-size: 14px; font-weight: 700; color: var(--text); }
 .done-row__winner--me { color: var(--good); }
 
 /* ---------------------------------------------------------- score phase ----
@@ -2345,7 +2466,7 @@ h4 {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 .rg-pick__pts {
   margin-left: 3px;
@@ -2424,7 +2545,7 @@ h4 {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow);
   animation: toast-in 160ms ease-out;
 }
 .toast--bad { border-color: var(--bad); }
@@ -2454,7 +2575,7 @@ h4 {
   padding: 9px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--bg-elev-1);
+  background: var(--bg-elev);
   margin-bottom: 6px;
   cursor: pointer;
 }
@@ -2468,7 +2589,7 @@ h4 {
 .collapse {
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--bg-elev-1);
+  background: var(--bg-elev);
   overflow: hidden;
 }
 .collapse + .collapse { margin-top: 10px; }
@@ -2515,7 +2636,7 @@ h4 {
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--bg-elev-1);
+  background: var(--bg-elev);
 }
 .stepbar__step {
   flex: 1;
@@ -2545,8 +2666,8 @@ h4 {
   font-size: 10px;
   font-weight: 900;
 }
-.stepbar__step--on .stepbar__n { background: var(--accent); color: #04120a; }
-.stepbar__step--done .stepbar__n { background: rgba(74, 232, 160, 0.2); color: var(--accent); }
+.stepbar__step--on .stepbar__n { background: var(--accent); color: var(--on-accent); }
+.stepbar__step--done .stepbar__n { background: rgba(var(--good-rgb), 0.2); color: var(--accent); }
 
 /* What a player actually did to earn the points, under their name in the feed. */
 .feed__change {
@@ -2576,7 +2697,7 @@ h4 {
   margin-top: 2px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 .wager-pot strong { color: var(--accent); font-weight: 900; }
 
@@ -2611,16 +2732,16 @@ h4 {
 
 /* A play that touched your roster is the one you are looking for. */
 .play--mine {
-  border-color: rgba(232, 200, 74, 0.45);
-  background: linear-gradient(90deg, rgba(232, 200, 74, 0.09), var(--bg-elev) 55%);
+  border-color: rgba(var(--brand-rgb), 0.45);
+  background: rgba(var(--brand-rgb), 0.06);
 }
 
 .play--scoring {
-  border-color: rgba(74, 232, 160, 0.5);
+  border-color: rgba(var(--good-rgb), 0.5);
 }
 
 .play--scoring.play--mine {
-  border-color: rgba(232, 200, 74, 0.7);
+  border-color: rgba(var(--accent-rgb), 0.7);
 }
 
 /* The clock column. Fixed width so the descriptions start on one line. */
@@ -2630,7 +2751,6 @@ h4 {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-family: 'DM Mono', ui-monospace, monospace;
   font-size: 10px;
   line-height: 1.3;
   color: var(--text-faint);
@@ -2667,7 +2787,6 @@ h4 {
 .play__where {
   display: block;
   margin-top: 2px;
-  font-family: 'DM Mono', ui-monospace, monospace;
   font-size: 9.5px;
   color: var(--text-faint);
 }
@@ -2744,7 +2863,6 @@ h4 {
   border-radius: 7px;
   background: none;
   color: var(--text-faint);
-  font-family: 'DM Mono', ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2754,7 +2872,7 @@ h4 {
 
 .feed-filter--on {
   background: var(--accent);
-  color: #10140a;
+  color: var(--on-accent);
   font-weight: 500;
 }
 
@@ -2772,7 +2890,6 @@ h4 {
   border: 1px solid var(--line);
   background: var(--bg-elev-2);
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
   font-size: 11px;
 }
 
@@ -2795,4 +2912,298 @@ h4 {
 .notify-btn {
   flex: none;
   white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- profile -- */
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0 20px;
+}
+
+.profile-head__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .profile-head__avatar {
+    background: var(--bar);
+    border: 1px solid var(--bar-line);
+  }
+}
+
+.profile-head__name {
+  font-size: 22px;
+}
+
+/* Grouped rows, the way the phone's own Settings lays them out. */
+.settings-label {
+  margin: 18px 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.settings {
+  background: var(--bg-elev);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.settings__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  color: var(--text);
+  text-align: left;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.settings__row + .settings__row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.settings__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.settings__chev {
+  color: var(--text-faint);
+  display: inline-flex;
+}
+
+.settings__chev svg {
+  width: 18px;
+  height: 18px;
+}
+
+.settings__row--danger {
+  color: var(--bad);
+}
+
+/* ------------------------------------------------------------ contest list --
+ * The home screen, laid out like a sportsbook's "My Contests": a code box, a
+ * row of tabs, and plain rows that run edge to edge.
+ */
+.page--list {
+  padding-top: 12px;
+}
+
+.joinbar {
+  margin-bottom: 6px;
+}
+
+.joinbar__row {
+  display: flex;
+  gap: 8px;
+}
+
+.joinbar__input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.joinbar .banner {
+  margin-top: 8px;
+}
+
+/* The tabs stay put under the bar while the list scrolls. */
+.tabs--sticky {
+  position: sticky;
+  top: calc(52px + var(--safe-top));
+  z-index: 20;
+  margin: 0 -16px;
+  padding: 0 16px;
+  background: var(--bg);
+}
+
+.clist {
+  margin: 0 -16px;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.clist__label {
+  padding: 14px 16px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  background: var(--bg);
+}
+
+.clist__empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 15px;
+  background: var(--bg);
+}
+
+.crow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.crow:active {
+  background: var(--bg-elev-2);
+}
+
+.crow__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.crow__name {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crow__meta {
+  font-size: 13px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crow__flags {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.crow__flag--in {
+  color: var(--good);
+}
+
+.crow__flag--todo {
+  color: var(--accent);
+}
+
+.crow__side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.crow__when {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.crow__sub {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.crow__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--live);
+}
+
+.crow__actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+/* Inside the edge-to-edge list, completed rows run edge to edge too. */
+.clist .done-row {
+  padding: 13px 16px;
+}
+
+@media (min-width: 720px) {
+  .clist,
+  .tabs--sticky {
+    margin: 0;
+  }
+  .clist {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+}
+
+/* A primary button that cannot be pressed yet is grey, not a washed-out red. */
+.btn--primary:disabled,
+.btn--go:disabled {
+  opacity: 1;
+  background: var(--bg-elev-3);
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------- contest header -- */
+.contest-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.contest-meta {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text-faint);
+}
+
+.contest-lock {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.contest-lock strong {
+  color: var(--accent);
+}
+
+/* A secondary action that is just words. */
+.linkbtn {
+  align-self: flex-end;
+  padding: 4px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
 }

@@ -1,5 +1,7 @@
-import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { NameGate } from './components/NameGate';
+import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './components/Icons';
+import { ProfilePage } from './pages/ProfilePage';
 import { AdminPage } from './pages/AdminPage';
 import { ContestBuilderPage } from './pages/ContestBuilderPage';
 import { ContestLivePage } from './pages/ContestLivePage';
@@ -7,26 +9,37 @@ import { ContestPage } from './pages/ContestPage';
 import { HomePage } from './pages/HomePage';
 import { useSession } from './state/SessionContext';
 
+/** Screens that sit on the tab bar, rather than being somewhere you go into. */
+const TOP_LEVEL = new Set(['/', '/me']);
+
 export function App() {
-  const { identity, saveName, isAdmin, ready } = useSession();
+  const { identity, saveName, ready } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
   const inAdmin = location.pathname.startsWith('/admin');
+  const topLevel = TOP_LEVEL.has(location.pathname);
+  const base = import.meta.env.BASE_URL || '/';
 
   return (
-    <div className="app">
+    <div className={`app${topLevel ? ' has-tabbar' : ''}`}>
       <header className="appbar">
-        <Link to="/" className="appbar__title" style={{ color: 'inherit' }}>
-          <span className="appbar__logo">FC</span>
-          Fantasy Contests
-        </Link>
-        <span className="appbar__spacer" />
-        {identity ? <span className="tiny muted">{identity.displayName}</span> : null}
-        <Link
-          to={inAdmin ? '/' : '/admin'}
-          className="btn btn--sm btn--ghost"
-          aria-label={inAdmin ? 'Exit admin' : 'Admin area'}
-        >
-          {inAdmin ? 'Exit admin' : isAdmin ? 'Admin ✓' : 'Admin'}
+        {topLevel ? null : (
+          <button
+            type="button"
+            className="appbar__back"
+            aria-label="Back"
+            onClick={() => {
+              // Back where they came from when there is somewhere to go back to;
+              // a link opened straight from a notification has no history.
+              if (window.history.state && window.history.state.idx > 0) navigate(-1);
+              else navigate('/');
+            }}
+          >
+            <ChevronLeftIcon />
+          </button>
+        )}
+        <Link to="/" className="appbar__brand" aria-label="Jaren's Fantasy Contests — home">
+          <img src={`${base}wordmark-white.png`} alt="Jaren's Fantasy Contests" />
         </Link>
       </header>
 
@@ -44,6 +57,7 @@ export function App() {
         <Route path="/contest/:contestId" element={<ContestPage />} />
         <Route path="/contest/:contestId/edit" element={<ContestBuilderPage />} />
         <Route path="/contest/:contestId/live" element={<ContestLivePage />} />
+        <Route path="/me" element={<ProfilePage />} />
         <Route path="/admin" element={<AdminPage />} />
         {/* Where contest management used to live. */}
         <Route path="/admin/new" element={<Navigate to="/new" replace />} />
@@ -61,6 +75,23 @@ export function App() {
         />
       </Routes>
       )}
+
+      {topLevel ? (
+        <nav className="tabbar" aria-label="Main">
+          <NavLink to="/" end className={({ isActive }) => `tabbar__item${isActive ? ' tabbar__item--on' : ''}`}>
+            <TrophyIcon />
+            Contests
+          </NavLink>
+          <NavLink to="/new" className="tabbar__item">
+            <PlusCircleIcon />
+            Create
+          </NavLink>
+          <NavLink to="/me" className={({ isActive }) => `tabbar__item${isActive ? ' tabbar__item--on' : ''}`}>
+            <PersonIcon />
+            Profile
+          </NavLink>
+        </nav>
+      ) : null}
 
       {/* Name is required to play, but the settings area does not need one. */}
       {!identity && !inAdmin ? <NameGate onSave={saveName} /> : null}

@@ -11,11 +11,7 @@ export function NameGate({ onSave }: { onSave: (firstName: string, lastName: str
   const ready = firstName.trim().length > 0 && lastName.trim().length > 0;
 
   return (
-    <Sheet title="Welcome" onClose={() => undefined}>
-      <p className="muted tiny" style={{ marginTop: 0 }}>
-        Enter your name to play. It is saved on this device and used automatically next time — no account
-        needed.
-      </p>
+    <Sheet title="What's your name?" onClose={() => undefined}>
       <form
         className="stack"
         onSubmit={(event) => {
@@ -47,7 +43,7 @@ export function NameGate({ onSave }: { onSave: (firstName: string, lastName: str
           />
         </div>
         <button type="submit" className="btn btn--primary btn--block" disabled={!ready}>
-          Start playing
+          Continue
         </button>
       </form>
     </Sheet>

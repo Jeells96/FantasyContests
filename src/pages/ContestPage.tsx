@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { JoinCode } from '../components/JoinCode';
+import { OwnerControls } from '../components/OwnerControls';
 import { GamePicks } from '../components/GamePicks';
 import { LeaderboardList } from '../components/LeaderboardList';
 import { PlayerCard } from '../components/PlayerCard';
@@ -532,33 +534,28 @@ export function ContestPage() {
 
       <div className="stack">
         <div>
-          <Link to="/" className="tiny faint">
-            ← All contests
-          </Link>
-          <div className="row row--between" style={{ alignItems: 'flex-start', marginTop: 6, gap: 10 }}>
-            <h1 style={{ fontSize: 21, fontWeight: 900 }}>{contest.name}</h1>
+          <div className="row row--between" style={{ alignItems: 'flex-start', marginTop: 4, gap: 10 }}>
+            <h1 className="contest-title">{contest.name}</h1>
             <StatusPill status={status} />
           </div>
-          <div className="row row--wrap" style={{ gap: 6, marginTop: 8 }}>
-            {contest.sports.map((sport) => (
-              <SportPill key={sport} sport={sport} />
-            ))}
-            <span className="pill">{rosterSummary(contest.rosterSlots)}</span>
-            <span className="pill">{formatMoney(cap)} cap</span>
-            <span className="pill">{standings.length} entries</span>
+          {/* One line of detail rather than a row of chips. */}
+          <div className="contest-meta">
+            {contest.sports.map((sport) => SPORT_NAME[sport] ?? sport.toUpperCase()).join(' + ')} ·{' '}
+            {rosterSummary(contest.rosterSlots)} · <span className="num">{formatMoney(cap)}</span> cap ·{' '}
+            {standings.length} {standings.length === 1 ? 'entry' : 'entries'}
           </div>
-          <div className="tiny faint" style={{ marginTop: 6 }}>
-            {status === 'open'
-              ? `Everything locks when the first game starts — ${formatDateTime(contest.lockTime)} (${formatCountdown(untilLock)})`
-              : status === 'live'
-                ? 'Locked. Live scoring in progress.'
-                : 'Contest complete.'}
-          </div>
+          {status === 'open' ? (
+            <div className="contest-lock">
+              Locks in <strong className="num">{formatCountdown(untilLock)}</strong> ·{' '}
+              {formatDateTime(contest.lockTime)}
+            </div>
+          ) : null}
         </div>
 
         <ScoreStrip
           games={contest.games}
-          lastSyncAt={contest.lastSyncAt ?? undefined}
+          // A finished contest is not being updated, so it does not say when it last was.
+          lastSyncAt={status === 'complete' ? undefined : (contest.lastSyncAt ?? undefined)}
           onRefresh={status === 'live' ? liveSync.syncNow : undefined}
           refreshing={liveSync.syncing}
         />
@@ -932,7 +929,7 @@ export function ContestPage() {
           />
         ) : null}
 
-        {tab === 'info' ? <ContestInfo contest={contest} /> : null}
+        {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid} /> : null}
       </div>
 
       {tab === 'lineup' && !locked ? (
@@ -1066,9 +1063,23 @@ function LockedLineup({
   );
 }
 
-function ContestInfo({ contest }: { contest: import('../types').Contest }) {
+function ContestInfo({ contest, isOwner }: { contest: import('../types').Contest; isOwner: boolean }) {
   return (
     <div className="stack">
+      {/* Sharing and managing live here rather than on the contest list, so the
+          list can be a plain list of contests. */}
+      <div className="card">
+        <div className="section-title">
+          <h2 style={{ fontSize: 15 }}>Invite friends</h2>
+        </div>
+        <JoinCode contest={contest} />
+        {isOwner ? (
+          <div style={{ marginTop: 12 }}>
+            <OwnerControls contest={contest} />
+          </div>
+        ) : null}
+      </div>
+
       <div className="card">
         <div className="section-title">
           <h2 style={{ fontSize: 15 }}>Games</h2>
@@ -1242,3 +1253,5 @@ function HowItWorks({
     </div>
   );
 }
+
+const SPORT_NAME: Record<string, string> = { nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nba: 'NBA' };

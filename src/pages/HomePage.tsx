@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { ContestCard, CompletedContestRow } from '../components/ContestCard';
-import { Banner, Empty, Spinner } from '../components/ui';
+import { Banner, Spinner } from '../components/ui';
 import {
   countEntrants,
   declineInvitation,
@@ -16,23 +16,17 @@ import {
 import { hasSpread } from '../lib/engine/spread';
 import { deriveStatus, formatDateTime } from '../lib/engine/contestState';
 import { useLiveContestsSync } from '../hooks/useLiveSync';
-import { rosterSummary } from '../lib/engine/roster';
 import { enteredContests } from '../lib/identity';
-import { NotifyToggle } from '../components/NotifyToggle';
 import { useSession } from '../state/SessionContext';
 import { loadPeople } from '../lib/people';
 import { formatWager } from '../lib/engine/wager';
 import type { Contest, ContestStatus } from '../types';
 
-const ORDER: ContestStatus[] = ['live', 'open', 'complete'];
-const HEADINGS: Record<ContestStatus, string> = {
-  live: 'Live now',
-  open: 'Open contests',
-  complete: 'Completed',
-};
+type Tab = 'live' | 'upcoming' | 'completed';
 
 export function HomePage() {
-  const { identity, uid, personKey } = useSession();
+  const { uid, personKey } = useSession();
+  const [picked, setPicked] = useState<Tab | null>(null);
   const [contests, setContests] = useState<Contest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -157,88 +151,88 @@ export function HomePage() {
     return map;
   }, [contests]);
 
+  const live = grouped.get('live') ?? [];
+  const upcoming = grouped.get('open') ?? [];
+  const completed = grouped.get('complete') ?? [];
+  // Open on whatever is happening: live first, then what is coming up.
+  const tab: Tab =
+    picked ?? (live.length > 0 ? 'live' : upcoming.length + waiting.length > 0 || completed.length === 0 ? 'upcoming' : 'completed');
+
+  const tabs: { key: Tab; label: string; count: number }[] = [
+    { key: 'live', label: 'Live', count: live.length },
+    { key: 'upcoming', label: 'Upcoming', count: upcoming.length + waiting.length },
+    { key: 'completed', label: 'Completed', count: completed.length },
+  ];
+
   return (
-    <main className="page">
-      <div className="stack stack--lg">
-        <div>
-          <div className="eyebrow">Daily fantasy</div>
-          <h1 style={{ fontSize: 24, fontWeight: 900 }}>
-            {identity ? `Welcome back, ${identity.firstName}` : 'Contests'}
-          </h1>
-          <p className="muted tiny" style={{ margin: '6px 0 0' }}>
-            Start a contest and share its six-digit code, or enter someone else's code to join theirs.
-          </p>
-        </div>
+    <main className="page page--list">
+      <JoinByCode uid={uid} known={contests} />
 
-        <div className="row row--wrap" style={{ gap: 8 }}>
-          <Link to="/new" className="btn btn--primary" style={{ flex: '1 1 160px' }}>
-            + Start a contest
-          </Link>
-        </div>
+      <div className="tabs tabs--sticky" role="tablist">
+        {tabs.map(({ key, label, count }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`tab${tab === key ? ' tab--active' : ''}`}
+            onClick={() => setPicked(key)}
+          >
+            {label}
+            {count > 0 ? <span className="tab__count">{count}</span> : null}
+          </button>
+        ))}
+      </div>
 
-        <JoinByCode uid={uid} known={contests} />
+      {error ? <div className="banner banner--bad">{error}</div> : null}
+      {contests === null && !error ? <Spinner label="Loading…" /> : null}
 
-        {/* Only worth offering once they have a name, since that is what an
-            invitation is addressed to. */}
-        {identity ? <NotifyToggle personKey={personKey} /> : null}
-
-        {waiting.length > 0 ? (
-          <section>
-            <div className="section-title">
-              <h2>Open to you</h2>
-              <span className="tiny faint">{waiting.length}</span>
-            </div>
-            <div className="list">
+      {contests !== null ? (
+        <div className="clist">
+          {tab === 'upcoming' && waiting.length > 0 ? (
+            <>
+              <div className="clist__label">Invited</div>
               {waiting.map((contest) => (
                 <Invitation key={contest.id} contest={contest} uid={uid} myKey={personKey} />
               ))}
-            </div>
-          </section>
-        ) : null}
+              {upcoming.length > 0 ? <div className="clist__label">Your contests</div> : null}
+            </>
+          ) : null}
 
-        {error ? <div className="banner banner--bad">{error}</div> : null}
-        {contests === null && !error ? <Spinner label="Loading contests…" /> : null}
+          {(tab === 'live' ? live : tab === 'upcoming' ? upcoming : []).map((contest) => (
+            <ContestCard
+              key={contest.id}
+              contest={{ ...contest, entrantCount: counts[contest.id] ?? contest.entrantCount }}
+              entered={entered.has(contest.id)}
+              openPicks={openPicks[contest.id] ?? 0}
+            />
+          ))}
 
-        {contests !== null && contests.length === 0 ? (
-          <Empty
-            title="No contests yet"
-            hint="Start one with today's NFL, MLB or NBA games, or join a friend's with their code."
-          />
-        ) : null}
+          {tab === 'completed'
+            ? completed.map((contest) => <CompletedContestRow key={contest.id} contest={contest} uid={uid} />)
+            : null}
 
-        {ORDER.map((status) => {
-          const list = grouped.get(status);
-          if (!list || list.length === 0) return null;
-          return (
-            <section key={status}>
-              <div className="section-title">
-                <h2>{HEADINGS[status]}</h2>
-                <span className="tiny faint">{list.length}</span>
-              </div>
-              {status === 'complete' ? (
-                <div>
-                  {list.map((contest) => (
-                    <CompletedContestRow key={contest.id} contest={contest} uid={uid} />
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid--contests">
-                  {list.map((contest) => (
-                    <ContestCard
-                      key={contest.id}
-                      contest={{ ...contest, entrantCount: counts[contest.id] ?? contest.entrantCount }}
-                      entered={entered.has(contest.id)}
-                      isOwner={contest.ownerId === uid}
-                      openPicks={openPicks[contest.id] ?? 0}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
+          {tab === 'live' && live.length === 0 ? <EmptyTab text="Nothing live right now." /> : null}
+          {tab === 'upcoming' && upcoming.length + waiting.length === 0 ? (
+            <EmptyTab text="No upcoming contests.">
+              <Link to="/new" className="btn btn--primary">
+                Create a contest
+              </Link>
+            </EmptyTab>
+          ) : null}
+          {tab === 'completed' && completed.length === 0 ? <EmptyTab text="No finished contests yet." /> : null}
+        </div>
+      ) : null}
     </main>
+  );
+}
+
+function EmptyTab({ text, children }: { text: string; children?: React.ReactNode }) {
+  return (
+    <div className="clist__empty">
+      <div>{text}</div>
+      {children ? <div style={{ marginTop: 14 }}>{children}</div> : null}
+    </div>
   );
 }
 
@@ -263,7 +257,7 @@ function JoinByCode({ uid, known }: { uid: string; known: Contest[] | null }) {
       }
       const contest = await findContestByJoinCode(code);
       if (!contest) {
-        setError('No contest has that code. Check the six digits with whoever started it.');
+        setError('No contest has that code.');
         return;
       }
       // Firestore applies the membership write locally at once and syncs it when
@@ -278,16 +272,10 @@ function JoinByCode({ uid, known }: { uid: string; known: Contest[] | null }) {
   }
 
   return (
-    <form className="card stack" onSubmit={submit} style={{ gap: 10 }}>
-      <div>
-        <div className="label" style={{ margin: 0 }}>
-          Join with a code
-        </div>
-        <div className="tiny faint">Ask whoever started the contest for its six digits.</div>
-      </div>
-      <div className="row" style={{ gap: 8 }}>
+    <form className="joinbar" onSubmit={submit}>
+      <div className="joinbar__row">
         <input
-          className="input input--code"
+          className="input joinbar__input"
           value={code}
           onChange={(event) => {
             setCode(event.target.value.replace(/\D/g, '').slice(0, 6));
@@ -295,7 +283,7 @@ function JoinByCode({ uid, known }: { uid: string; known: Contest[] | null }) {
           }}
           inputMode="numeric"
           autoComplete="off"
-          placeholder="000000"
+          placeholder="Enter a contest code"
           aria-label="Six-digit contest code"
         />
         <button type="submit" className="btn btn--primary" disabled={code.length !== 6 || busy}>
@@ -316,22 +304,15 @@ function Invitation({ contest, uid, myKey }: { contest: Contest; uid: string; my
   const named = Boolean(myKey && (contest.inviteKeys ?? []).includes(myKey));
 
   return (
-    <div className="card card--tight row row--between" style={{ gap: 10 }}>
-      <span style={{ minWidth: 0 }}>
-        <span style={{ fontWeight: 800, display: 'block' }}>{contest.name}</span>
-        <span className="tiny faint">
-          {named
-            ? contest.ownerName
-              ? `${contest.ownerName} invited you`
-              : 'You have been invited'
-            : contest.ownerName
-              ? `${contest.ownerName} started this`
-              : 'Open to your pool'}
-          {contest.wager ? ` · ${formatWager(contest.wager.amount)} a player` : ''} ·{' '}
-          {rosterSummary(contest.rosterSlots)} · locks {formatDateTime(contest.lockTime)}
+    <div className="crow crow--invite">
+      <span className="crow__main">
+        <span className="crow__name">{contest.name}</span>
+        <span className="crow__meta">
+          {named ? `${contest.ownerName || 'Someone'} invited you` : `From ${contest.ownerName || 'your group'}`}
+          {contest.wager ? ` · ${formatWager(contest.wager.amount)}` : ''} · locks {formatDateTime(contest.lockTime)}
         </span>
       </span>
-      <span className="row" style={{ gap: 6, flex: 'none' }}>
+      <span className="crow__actions">
         <button
           type="button"
           className="btn btn--sm btn--ghost"
@@ -343,7 +324,7 @@ function Invitation({ contest, uid, myKey }: { contest: Contest; uid: string; my
             void declineInvitation(contest.id, uid);
           }}
         >
-          <span className="tiny faint">No thanks</span>
+          Decline
         </button>
         <button
           type="button"

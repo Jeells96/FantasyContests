@@ -59,13 +59,33 @@ function InstalledApp() {
 
   // The number on the Home Screen icon is how many notifications are unread
   // in the app, so it means the same thing outside the app as inside it.
+  //
+  // Set again whenever the app comes to the front, not only when the count
+  // changes: a notification that arrived while it was in the background raised
+  // the badge from outside, and the count here may not have moved since.
   useEffect(() => {
     const nav = navigator as Navigator & {
       setAppBadge?: (count: number) => Promise<void>;
       clearAppBadge?: () => Promise<void>;
     };
-    if (unread > 0) nav.setAppBadge?.(unread).catch(() => undefined);
-    else nav.clearAppBadge?.().catch(() => undefined);
+    const apply = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (unread > 0) nav.setAppBadge?.(unread).catch(() => undefined);
+      else nav.clearAppBadge?.().catch(() => undefined);
+    };
+    apply();
+    // A push while the app is open raises the badge too; put it back.
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'push') window.setTimeout(apply, 300);
+    };
+    document.addEventListener('visibilitychange', apply);
+    window.addEventListener('focus', apply);
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => {
+      document.removeEventListener('visibilitychange', apply);
+      window.removeEventListener('focus', apply);
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+    };
   }, [unread]);
 
   // A link opened in the browser before installing: go where it was going.

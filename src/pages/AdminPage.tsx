@@ -10,6 +10,8 @@ import {
   type Person,
   type Pool,
 } from '../lib/people';
+import { catchUpNewMember } from '../lib/catchUp';
+import { listenNameCodes, type NameCode } from '../lib/nameCodes';
 import { DEFAULT_ROSTER_SIZE } from '../lib/engine/roster';
 import { useSession } from '../state/SessionContext';
 import { SPORTS, type Sport } from '../types';
@@ -50,6 +52,7 @@ function PoolsEditor() {
   const [people, setPeople] = useState<Record<string, Person>>({});
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => listenPools(setPools, (e) => setError(e.message)), []);
@@ -96,13 +99,22 @@ function PoolsEditor() {
   }
 
   async function toggle(person: Person, poolId: string) {
-    const next = person.pools.includes(poolId)
-      ? person.pools.filter((id) => id !== poolId)
-      : [...person.pools, poolId];
+    const adding = !person.pools.includes(poolId);
+    const next = adding ? [...person.pools, poolId] : person.pools.filter((id) => id !== poolId);
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await setPersonPools(person.key, next);
+      if (adding) {
+        // Joining a group late: send what they missed, both ways.
+        const { received, sent } = await catchUpNewMember({ ...person, pools: next }, poolId, people);
+        const parts = [
+          received > 0 ? `${received} invite${received === 1 ? '' : 's'} they missed` : '',
+          sent > 0 ? `${sent} contest${sent === 1 ? '' : 's'} they started, to the group` : '',
+        ].filter(Boolean);
+        if (parts.length > 0) setNotice(`${person.firstName}: sent ${parts.join(' and ')}.`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save');
     } finally {
@@ -110,21 +122,27 @@ function PoolsEditor() {
     }
   }
 
-  const roster = Object.values(people).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  // Whoever is still waiting for a group comes first: they are the ones to act on.
+  const roster = Object.values(people).sort(
+    (a, b) =>
+      Number(a.pools.length > 0) - Number(b.pools.length > 0) || a.displayName.localeCompare(b.displayName),
+  );
 
   return (
     <div className="stack">
       <div>
         <div className="eyebrow">Admin</div>
-        <h1 style={{ fontSize: 22, fontWeight: 900 }}>Pools and invites</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 900 }}>Groups</h1>
         <p className="tiny muted" style={{ margin: '6px 0 0' }}>
-          People in a pool can invite each other to contests and see each other listed. Anyone not in a pool
-          never sees the invite option and never appears as one — nothing tells them either way. Everyone can
-          still start contests and share them by code.
+          Only people in a group can send or get invites. Adding someone sends them any open invites they
+          missed while waiting.
         </p>
       </div>
 
       {error ? <Banner tone="bad">{error}</Banner> : null}
+      {notice ? <Banner tone="ok">{notice}</Banner> : null}
+
+      <NameCodes />
 
       <div className="card stack">
         <div className="label" style={{ margin: 0 }}>
@@ -179,6 +197,7 @@ function PoolsEditor() {
                 <div className="row row--between" style={{ gap: 8 }}>
                   <span style={{ fontWeight: 800, minWidth: 0 }}>
                     {person.displayName}
+                    {person.pools.length === 0 ? <span className="pill pill--warn" style={{ marginLeft: 6 }}>Needs a group</span> : null}
                     <button
                       type="button"
                       className="pill__x"
@@ -222,6 +241,32 @@ function PoolsEditor() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Codes people have asked for to change their name. They arrive by
+ * notification too; this is here for when that is slow or switched off.
+ */
+function NameCodes() {
+  const [codes, setCodes] = useState<NameCode[]>([]);
+  useEffect(() => listenNameCodes(setCodes), []);
+  if (codes.length === 0) return null;
+  return (
+    <div className="card">
+      <div className="label" style={{ margin: '0 0 8px' }}>
+        Name change requests
+      </div>
+      {codes.map((entry) => (
+        <div className="row row--between" key={entry.key} style={{ padding: '6px 0' }}>
+          <span>{entry.displayName}</span>
+          <span className="num" style={{ fontSize: 20, fontWeight: 800, letterSpacing: '0.12em' }}>
+            {entry.code}
+          </span>
+        </div>
+      ))}
+      <div className="tiny faint">Give them the code. Each one works once, for an hour.</div>
     </div>
   );
 }

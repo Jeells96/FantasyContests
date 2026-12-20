@@ -23,7 +23,8 @@
     "check:push": "esbuild scripts/push-check.ts --bundle --platform=node --format=cjs --target=node20 --external:http_ece --log-level=error --outfile=scripts/.build/push-check.cjs && node scripts/.build/push-check.cjs",
     "check:sw": "esbuild scripts/sw-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/sw-check.cjs && node scripts/.build/sw-check.cjs",
     "push:send": "esbuild scripts/send-push.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/send-push.cjs && node scripts/.build/send-push.cjs",
-    "push:outbox": "esbuild scripts/push-outbox.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/push-outbox.cjs && node scripts/.build/push-outbox.cjs"
+    "push:outbox": "esbuild scripts/push-outbox.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/push-outbox.cjs && node scripts/.build/push-outbox.cjs",
+    "check:invites": "esbuild scripts/invite-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/invite-check.cjs && node scripts/.build/invite-check.cjs"
   },
   "dependencies": {
     "firebase": "^11.0.2",

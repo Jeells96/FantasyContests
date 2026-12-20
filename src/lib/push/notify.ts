@@ -194,9 +194,21 @@ export interface PushMessage {
   tag?: string;
 }
 
+/**
+ * What a message is, which decides who is allowed to receive it:
+ *  - invite: from one player to others; only delivered to someone who shares a
+ *    group with the sender and has not switched that sender off.
+ *  - admin:  to the site's owner, about something only they can act on.
+ *  - test:   to yourself, to prove notifications work.
+ */
+export type MessageKind = 'invite' | 'admin' | 'test';
+
 /** One queued message, as the scheduled sender reads it. */
 export interface OutboxItem extends PushMessage {
   to: string[];
+  kind: MessageKind;
+  /** Who it is from, for invites: the sender's person key. */
+  from?: string;
   createdAt: string;
 }
 
@@ -214,11 +226,17 @@ function newId(): string {
  * meanwhile. Never throws: an invitation that cannot be announced is still a
  * perfectly good invitation.
  */
-export async function notifyPeople(personKeys: string[], message: PushMessage): Promise<boolean> {
+export async function notifyPeople(
+  personKeys: string[],
+  message: PushMessage,
+  meta: { kind: MessageKind; from?: string } = { kind: 'invite' },
+): Promise<boolean> {
   const to = [...new Set(personKeys.filter(Boolean))];
   if (to.length === 0) return false;
   const item: OutboxItem = {
     to,
+    kind: meta.kind,
+    ...(meta.from ? { from: meta.from } : {}),
     title: message.title,
     body: message.body,
     ...(message.url ? { url: message.url } : {}),
@@ -235,9 +253,13 @@ export async function notifyPeople(personKeys: string[], message: PushMessage): 
 
 /** Queue a notification to this person, to prove the opt-in worked. */
 export async function sendTestToSelf(personKey: string): Promise<boolean> {
-  return notifyPeople([personKey], {
-    title: 'Notifications are on',
-    body: "That's what an invite will look like.",
-    tag: 'test',
-  });
+  return notifyPeople(
+    [personKey],
+    {
+      title: 'Notifications are on',
+      body: "That's what an invite will look like.",
+      tag: 'test',
+    },
+    { kind: 'test' },
+  );
 }

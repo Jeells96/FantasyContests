@@ -40,7 +40,9 @@ export function InviteByPool({
     [people, myKey],
   );
 
-  if (myPools.length === 0) return null;
+  // In one group (or none) there is nothing to ask: the whole group is invited
+  // when the contest is published.
+  if (myPools.length < 2) return null;
 
   const invite = (poolId: string) => {
     const next = membersOf(poolId).map((person) => ({
@@ -62,64 +64,33 @@ export function InviteByPool({
     const members = membersOf(poolId);
     return members.length > 0 && members.every((person) => invitedKeys.has(person.key));
   });
-  const single = myPools.length === 1;
-
   return (
     <div className="card">
       <div className="section-title">
-        <h2 style={{ fontSize: 15 }}>Who can join</h2>
+        <h2 style={{ fontSize: 15 }}>Which group is this for?</h2>
         {invites.length > 0 ? (
           <button type="button" className="btn btn--sm btn--ghost" onClick={() => onChange([])}>
-            Undo
+            Clear
           </button>
         ) : null}
       </div>
-
-      {/*
-       * One pool is not a choice, so it is not presented as one: no group to
-       * name and no roll call of people the creator already knows they are
-       * playing with. Belonging to two is the only time the group matters, and
-       * then the question is only which — never which people.
-       */}
-      {single ? (
-        <>
-          <p className="tiny muted" style={{ margin: '0 0 10px' }}>
-            {invites.length > 0
-              ? 'Anyone you play with can join this contest, and it will be waiting at the top of their list.'
-              : 'Your contest is already visible to the people you play with. Letting them join puts it at the top of their list with your name on it.'}
-          </p>
-          {invites.length === 0 ? (
-            <button type="button" className="btn btn--block" onClick={() => invite(myPools[0])}>
-              Allow anyone to join
+      <div className="stack" style={{ gap: 6 }}>
+        {myPools.map((poolId) => {
+          const already = invitedPools.includes(poolId);
+          return (
+            <button
+              key={poolId}
+              type="button"
+              className={`btn btn--block${already ? ' btn--primary' : ''}`}
+              onClick={() => invite(poolId)}
+              disabled={already}
+              aria-pressed={already}
+            >
+              {already ? `${nameOf(poolId)} ✓` : nameOf(poolId)}
             </button>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <p className="tiny muted" style={{ margin: '0 0 10px' }}>
-            {invitedPools.length > 0
-              ? `Open to ${invitedPools.map(nameOf).join(' and ')}.`
-              : 'Choose which group you are opening this contest to.'}
-          </p>
-          <div className="stack" style={{ gap: 6 }}>
-            {myPools.map((poolId) => {
-              const already = invitedPools.includes(poolId);
-              return (
-                <button
-                  key={poolId}
-                  type="button"
-                  className={`btn btn--block${already ? ' btn--primary' : ''}`}
-                  onClick={() => invite(poolId)}
-                  disabled={already}
-                  aria-pressed={already}
-                >
-                  {already ? `${nameOf(poolId)} ✓` : `Allow ${nameOf(poolId)} to join`}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 }

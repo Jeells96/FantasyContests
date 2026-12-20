@@ -20,6 +20,8 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { personKey } from './personKey';
+import { OWNER_KEY } from './owner';
+import { notifyPeople } from './push/notify';
 
 export { personKey };
 
@@ -119,11 +121,13 @@ export async function rememberPerson(
   const key = personKey(firstName, lastName);
   if (!key) return { uid: deviceId, deviceIds: [deviceId] };
   try {
-    return await runTransaction(db, async (tx) => {
+    let created = false;
+    const result = await runTransaction(db, async (tx) => {
       const ref = doc(db, CONFIG, PEOPLE_DOC);
       const snapshot = await tx.get(ref);
       const people = ((snapshot.data()?.people ?? {}) as Record<string, Partial<Person>>) ?? {};
       const existing = people[key];
+      created = !existing;
       const knownDevices = (Array.isArray(existing?.deviceIds) ? existing.deviceIds : []).map(String);
       // Adopt whatever this name already plays under. Falling back to the
       // earliest device on record is what carries contests created before
@@ -148,6 +152,25 @@ export async function rememberPerson(
       );
       return { uid, deviceIds };
     });
+    /*
+     * A name nobody has used before is a new player, and only the owner can
+     * put them in a group — until then they can neither send nor get invites.
+     * Told once, after the transaction, so a retried transaction cannot send
+     * it twice.
+     */
+    if (created && key !== OWNER_KEY) {
+      void notifyPeople(
+        [OWNER_KEY],
+        {
+          title: 'New player',
+          body: `${firstName.trim()} ${lastName.trim()} just joined. Add them to a group so they can get invites.`,
+          url: 'admin',
+          tag: `new-player-${key}`,
+        },
+        { kind: 'admin' },
+      );
+    }
+    return result;
   } catch {
     // Directory unreachable: play on this device's own id rather than not at
     // all. The merge happens the next time it can be reached.

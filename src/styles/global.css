@@ -3207,3 +3207,25 @@ h4 {
   font-weight: 600;
   color: var(--accent);
 }
+
+/* The builder's Back / Continue row: under the step tabs, and it stays there. */
+.stepnav {
+  position: sticky;
+  top: calc(52px + var(--safe-top));
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 10px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.stepnav__back {
+  flex: none;
+}
+
+.stepnav__go {
+  flex: 1;
+  min-width: 0;
+}

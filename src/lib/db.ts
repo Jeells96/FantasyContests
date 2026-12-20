@@ -22,7 +22,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { poolChunkSignature } from './engine/liveSync';
-import type { Contest, ContestPlayer, Entry, LineupSelection, Standing } from '../types';
+import type { Contest, ContestInvite, ContestPlayer, Entry, LineupSelection, Standing } from '../types';
 
 /**
  * Firestore access layer.
@@ -692,3 +692,38 @@ export async function absorbDevice(personUid: string, deviceUid: string): Promis
 }
 
 export { serverTimestamp };
+
+/* ------------------------------------------------- joining a group late -- */
+
+/** Contests opened to a group, for catching a new member up on them. */
+export async function getGroupContests(poolId: string): Promise<Contest[]> {
+  const snapshot = await getDocs(query(collection(db, CONTESTS), where('poolIds', 'array-contains', poolId)));
+  return snapshot.docs.map((d) => contestFromDoc(d.id, d.data()));
+}
+
+/** Contests started from any of these ids — a person's uid and their devices. */
+export async function getContestsOwnedBy(ownerIds: string[]): Promise<Contest[]> {
+  const ids = [...new Set(ownerIds.filter(Boolean))].slice(0, 30);
+  if (ids.length === 0) return [];
+  const snapshot = await getDocs(query(collection(db, CONTESTS), where('ownerId', 'in', ids)));
+  return snapshot.docs.map((d) => contestFromDoc(d.id, d.data()));
+}
+
+/** Add invitations (and optionally a group) to a contest without touching the rest. */
+export async function addInvites(
+  contestId: string,
+  invites: ContestInvite[],
+  poolId?: string,
+): Promise<void> {
+  if (invites.length === 0 && !poolId) return;
+  await updateDoc(doc(db, CONTESTS, contestId), {
+    ...(invites.length > 0
+      ? {
+          invites: arrayUnion(...invites),
+          inviteKeys: arrayUnion(...invites.map((invite) => invite.key)),
+        }
+      : {}),
+    ...(poolId ? { poolIds: arrayUnion(poolId) } : {}),
+    updatedAt: new Date().toISOString(),
+  });
+}

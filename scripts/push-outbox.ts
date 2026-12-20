@@ -16,6 +16,7 @@
 import { initializeApp } from 'firebase/app';
 import { deleteField, doc, getDoc, initializeFirestore, setDoc } from 'firebase/firestore';
 import { sendPush, type PushSubscriptionRecord } from '../src/lib/push/webpush';
+import { recipientsFor } from '../src/lib/push/policy';
 
 const app = initializeApp({
   apiKey: 'AIzaSyBQzn4hcka-PM4Ns7OO22p7OgvQ4iQ4do8', authDomain: 'stocks-b13c5.firebaseapp.com',
@@ -34,6 +35,9 @@ const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface OutboxItem {
   to: string[];
+  /** Older items predate kinds; they were all invites or tests. */
+  kind?: 'invite' | 'admin' | 'test';
+  from?: string;
   title: string;
   body: string;
   url?: string;
@@ -45,10 +49,15 @@ type Subscriptions = Record<string, Record<string, (PushSubscriptionRecord & { d
 const dry = process.argv.includes('--dry');
 
 void (async () => {
-  const [outbox, subsDoc] = await Promise.all([
+  const [outbox, subsDoc, peopleDoc, prefsDoc] = await Promise.all([
     getDoc(doc(db, 'config', 'push-outbox')),
     getDoc(doc(db, 'config', 'push-subs')),
+    getDoc(doc(db, 'config', 'people')),
+    getDoc(doc(db, 'config', 'notify-prefs')),
   ]);
+  const people = (peopleDoc.data()?.people ?? {}) as Record<string, { pools?: string[] } | null>;
+  const prefs = (prefsDoc.data()?.prefs ?? {}) as Record<string, { muted?: Record<string, boolean> } | null>;
+
   const pending = ((outbox.data()?.pending ?? {}) as Record<string, OutboxItem | null>);
   const subs = (subsDoc.data()?.subs ?? {}) as Subscriptions;
   const ids = Object.keys(pending).filter((id) => pending[id]);
@@ -75,12 +84,18 @@ void (async () => {
       icon: `${SITE}icon-192.png`,
       tag: item.tag,
     };
-    const targets = (item.to ?? []).flatMap((key) =>
+    const kind = item.kind ?? (item.tag === 'test' ? 'test' : 'invite');
+    const allowed = recipientsFor(kind, people, prefs, item.from, item.to ?? []);
+    const skipped = (item.to ?? []).length - allowed.length;
+    const targets = allowed.flatMap((key) =>
       Object.values(subs[key] ?? {})
         .filter((record): record is PushSubscriptionRecord & { deviceId: string } => Boolean(record))
         .map((record) => ({ key, record })),
     );
-    console.log(`  ${id}: "${item.title}" -> ${item.to.join(', ')} (${targets.length} device(s))`);
+    console.log(
+      `  ${id}: [${kind}] "${item.title}" -> ${allowed.join(', ') || 'nobody'} (${targets.length} device(s))` +
+        (skipped > 0 ? `, ${skipped} held back (no shared group, or switched off)` : ''),
+    );
     if (dry) continue;
 
     // A transient failure keeps the message for the next run; anything else

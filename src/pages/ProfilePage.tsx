@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChangeName } from '../components/ChangeName';
 import { NotifyToggle } from '../components/NotifyToggle';
+import { InviteSources } from '../components/InviteSources';
 import { ChevronRightIcon } from '../components/Icons';
 import { useSession } from '../state/SessionContext';
 
 /** Who you are, how you are told about things, and the way into admin. */
 export function ProfilePage() {
   const { identity, personKey, forgetName, isAdmin } = useSession();
+  const [changing, setChanging] = useState(false);
   const initials = identity
     ? `${identity.firstName.charAt(0)}${identity.lastName.charAt(0)}`.toUpperCase()
     : '?';
@@ -24,6 +28,15 @@ export function ProfilePage() {
         {identity ? <NotifyToggle personKey={personKey} /> : null}
       </div>
 
+      {identity ? (
+        <>
+          <div className="settings-label">Invites from</div>
+          <div className="settings">
+            <InviteSources personKey={personKey} />
+          </div>
+        </>
+      ) : null}
+
       <div className="settings-label">Account</div>
       <div className="settings">
         <Link to="/admin" className="settings__row">
@@ -35,13 +48,24 @@ export function ProfilePage() {
         <button
           type="button"
           className="settings__row settings__row--danger"
-          onClick={() => {
-            if (window.confirm('Switch to a different name on this device?')) forgetName();
-          }}
+          onClick={() => setChanging(true)}
         >
-          <span className="settings__text">Not {identity?.firstName ?? 'you'}? Change name</span>
+          <span className="settings__text">Change name</span>
         </button>
       </div>
+
+      {changing && identity ? (
+        <ChangeName
+          personKey={personKey}
+          displayName={identity.displayName}
+          isAdmin={isAdmin}
+          onClose={() => setChanging(false)}
+          onConfirmed={() => {
+            setChanging(false);
+            forgetName();
+          }}
+        />
+      ) : null}
     </main>
   );
 }

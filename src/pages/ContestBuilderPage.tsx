@@ -287,6 +287,28 @@ export function ContestBuilderPage() {
     setSaving(true);
     setError(null);
     try {
+      /*
+       * Everyone in your group is invited, without being asked: a contest is
+       * for the people you play with. Only someone in two groups has a real
+       * choice to make, and they made it with the group buttons. Editing adds
+       * whoever has joined the group since, and keeps everyone already on it.
+       */
+      const myPools = people[myKey]?.pools ?? [];
+      const automatic: ContestInvite[] =
+        myPools.length === 1
+          ? Object.values(people)
+              .filter((person) => person.key !== myKey && person.pools.includes(myPools[0]))
+              .map((person) => ({
+                key: person.key,
+                firstName: person.firstName,
+                lastName: person.lastName,
+                displayName: person.displayName,
+              }))
+          : [];
+      const byKey = new Map<string, ContestInvite>();
+      for (const entry of [...(existing?.invites ?? []), ...invites, ...automatic]) byKey.set(entry.key, entry);
+      const allInvites = [...byKey.values()];
+
       // Freeze the betting line now; it is never read again.
       const games = await withSpreads(selectedGames);
       const payload = {
@@ -309,8 +331,8 @@ export function ContestBuilderPage() {
         status: 'open' as const,
         ownerId: existing?.ownerId || uid,
         ownerName: existing?.ownerName || identity?.displayName || '',
-        invites,
-        inviteKeys: invites.map((invite) => invite.key),
+        invites: allInvites,
+        inviteKeys: allInvites.map((invite) => invite.key),
         // Whoever shares a pool with the creator sees this without being named.
         poolIds: people[myKey]?.pools ?? [],
         // Always stated, so turning it off on an edit actually removes it.
@@ -332,12 +354,16 @@ export function ContestBuilderPage() {
         const keys = people.map((invite) => invite.key).filter((key) => key && key !== myKey);
         if (keys.length === 0) return;
         try {
-          await notifyPeople(keys, {
-            title: 'You have been invited',
-            body: `${identity?.displayName || 'Someone'} invited you to ${payload.name}`,
-            url: `contest/${id}`,
-            tag: `invite-${id}`,
-          });
+          await notifyPeople(
+            keys,
+            {
+              title: 'You have been invited',
+              body: `${identity?.displayName || 'Someone'} invited you to ${payload.name}`,
+              url: `contest/${id}`,
+              tag: `invite-${id}`,
+            },
+            { kind: 'invite', from: myKey },
+          );
         } catch {
           // Never let the announcement break the save.
         }
@@ -350,12 +376,12 @@ export function ContestBuilderPage() {
         const already = new Set((existing.invites ?? []).map((invite) => invite.key));
         void announce(
           contestId,
-          invites.filter((invite) => !already.has(invite.key)),
+          allInvites.filter((invite) => !already.has(invite.key)),
         );
         navigate(`/contest/${contestId}`);
       } else {
         const id = await createContest({ ...payload, players: pricing.players });
-        void announce(id, invites);
+        void announce(id, allInvites);
         navigate(`/contest/${id}`);
       }
     } catch (e) {
@@ -429,6 +455,66 @@ export function ContestBuilderPage() {
               {label}
             </button>
           ))}
+        </div>
+
+        {/*
+          * What moves you forward sits at the top of every step and stays there
+          * while you scroll, so it can't be missed at the bottom of a long page.
+          */}
+        <div className="stepnav">
+          {step > 1 ? (
+            <button type="button" className="btn stepnav__back" onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+          ) : null}
+          {step === 1 ? (
+            <button
+              type="button"
+              className="btn btn--primary stepnav__go"
+              disabled={selectedGames.length === 0}
+              onClick={() => setStep(2)}
+            >
+              {selectedGames.length === 0
+                ? 'Pick games to continue'
+                : `Continue with ${selectedGames.length} game${selectedGames.length === 1 ? '' : 's'}`}
+            </button>
+          ) : null}
+          {step === 2 ? (
+            pool.length > 0 && !buildingPool ? (
+              <button type="button" className="btn btn--primary stepnav__go" onClick={() => setStep(3)}>
+                Continue to rules
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--primary stepnav__go"
+                onClick={() => void buildPool()}
+                disabled={buildingPool || selectedGames.length === 0}
+              >
+                {buildingPool ? <span className="spinner" /> : 'Build player pool'}
+              </button>
+            )
+          ) : null}
+          {step === 3 ? (
+            <button
+              type="button"
+              className="btn btn--primary stepnav__go"
+              onClick={() => setStep(4)}
+              disabled={!pricing}
+            >
+              Continue to publish
+            </button>
+          ) : null}
+          {step === 4 ? (
+            <button
+              type="button"
+              className="btn btn--go stepnav__go"
+              disabled={!pricing || saving}
+              onClick={() => void publish()}
+            >
+              {saving ? <span className="spinner" /> : editing ? 'Save changes' : 'Publish contest'}
+            </button>
+          ) : null}
         </div>
 
         {error ? <Banner tone="bad">{error}</Banner> : null}
@@ -568,14 +654,6 @@ export function ContestBuilderPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn btn--primary btn--block"
-              disabled={selectedGames.length === 0}
-              onClick={() => setStep(2)}
-            >
-              Continue with {selectedGames.length} game{selectedGames.length === 1 ? '' : 's'}
-            </button>
           </div>
         ) : null}
 
@@ -596,14 +674,11 @@ export function ContestBuilderPage() {
                   </span>
                 ))}
               </div>
-              <button
-                type="button"
-                className="btn btn--primary btn--block"
-                onClick={() => void buildPool()}
-                disabled={buildingPool || selectedGames.length === 0}
-              >
-                {buildingPool ? <span className="spinner" /> : pool.length > 0 ? 'Rebuild player pool' : 'Build player pool'}
-              </button>
+              {pool.length > 0 && !buildingPool ? (
+                <button type="button" className="linkbtn" onClick={() => void buildPool()}>
+                  Rebuild player pool
+                </button>
+              ) : null}
               {buildingPool ? (
                 <p className="tiny faint" style={{ marginBottom: 0, marginTop: 10 }}>
                   {progress}
@@ -625,9 +700,6 @@ export function ContestBuilderPage() {
                   label="With recent form"
                   value={pool.filter((p) => p.recentStats).length}
                 />
-                <button type="button" className="btn btn--block" style={{ marginTop: 10 }} onClick={() => setStep(3)}>
-                  Continue to rules
-                </button>
               </div>
             ) : null}
           </div>
@@ -753,9 +825,6 @@ export function ContestBuilderPage() {
 
             {pricing ? <PricingSummary pricing={pricing} /> : null}
 
-            <button type="button" className="btn btn--primary btn--block" onClick={() => setStep(4)} disabled={!pricing}>
-              Continue to publish
-            </button>
           </div>
         ) : null}
 
@@ -808,14 +877,6 @@ export function ContestBuilderPage() {
               </>
             ) : null}
 
-            <button
-              type="button"
-              className="btn btn--go btn--block"
-              disabled={!pricing || saving}
-              onClick={() => void publish()}
-            >
-              {saving ? <span className="spinner" /> : editing ? 'Save changes' : 'Publish contest'}
-            </button>
           </div>
         ) : null}
       </div>

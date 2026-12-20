@@ -1,3 +1,5 @@
+// First, so Android's install offer is caught however early it arrives.
+import './lib/install';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';

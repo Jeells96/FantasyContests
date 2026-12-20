@@ -16,6 +16,7 @@ import {
 import { hasSpread } from '../lib/engine/spread';
 import { deriveStatus, formatDateTime } from '../lib/engine/contestState';
 import { useLiveContestsSync } from '../hooks/useLiveSync';
+import { adoptContestGroup } from '../lib/catchUp';
 import { enteredContests } from '../lib/identity';
 import { useSession } from '../state/SessionContext';
 import { loadPeople } from '../lib/people';
@@ -166,7 +167,7 @@ export function HomePage() {
 
   return (
     <main className="page page--list">
-      <JoinByCode uid={uid} known={contests} />
+      <JoinByCode uid={uid} myKey={personKey} known={contests} />
 
       <div className="tabs tabs--sticky" role="tablist">
         {tabs.map(({ key, label, count }) => (
@@ -237,7 +238,7 @@ function EmptyTab({ text, children }: { text: string; children?: React.ReactNode
 }
 
 /** Six digits is the whole door: type a code, land in the contest. */
-function JoinByCode({ uid, known }: { uid: string; known: Contest[] | null }) {
+function JoinByCode({ uid, myKey, known }: { uid: string; myKey: string; known: Contest[] | null }) {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -263,6 +264,8 @@ function JoinByCode({ uid, known }: { uid: string; known: Contest[] | null }) {
       // Firestore applies the membership write locally at once and syncs it when
       // it can, so opening the contest never waits on the round trip.
       void joinContest(contest.id, uid);
+      // A code puts you in the contest's group, so its invites reach you too.
+      void adoptContestGroup(contest, myKey);
       navigate(`/contest/${contest.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not join that contest');

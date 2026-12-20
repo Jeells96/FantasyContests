@@ -2,6 +2,10 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, usePa
 import { NameGate } from './components/NameGate';
 import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './components/Icons';
 import { ProfilePage } from './pages/ProfilePage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { InstallGate } from './components/InstallGate';
+import { isInstalled, takePendingPath } from './lib/install';
+import { useEffect, useState } from 'react';
 import { AdminPage } from './pages/AdminPage';
 import { ContestBuilderPage } from './pages/ContestBuilderPage';
 import { ContestLivePage } from './pages/ContestLivePage';
@@ -12,13 +16,44 @@ import { useSession } from './state/SessionContext';
 /** Screens that sit on the tab bar, rather than being somewhere you go into. */
 const TOP_LEVEL = new Set(['/', '/me']);
 
+/**
+ * The site only runs as an installed app. In a browser tab it shows the
+ * install screen and nothing else. Watched rather than read once, since the
+ * answer can change without a reload.
+ */
+function useInstalled(): boolean {
+  const [installed, setInstalled] = useState(isInstalled);
+  useEffect(() => {
+    const queries = ['standalone', 'fullscreen', 'minimal-ui'].map((mode) =>
+      window.matchMedia(`(display-mode: ${mode})`),
+    );
+    const update = () => setInstalled(isInstalled());
+    queries.forEach((query) => query.addEventListener('change', update));
+    return () => queries.forEach((query) => query.removeEventListener('change', update));
+  }, []);
+  return installed;
+}
+
 export function App() {
+  const installed = useInstalled();
+  if (!installed) return <InstallGate />;
+  return <InstalledApp />;
+}
+
+function InstalledApp() {
   const { identity, saveName, ready } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const inAdmin = location.pathname.startsWith('/admin');
   const topLevel = TOP_LEVEL.has(location.pathname);
   const base = import.meta.env.BASE_URL || '/';
+
+  // A link opened in the browser before installing: go where it was going.
+  useEffect(() => {
+    if (!ready) return;
+    const pending = takePendingPath();
+    if (pending) navigate(pending, { replace: true });
+  }, [ready, navigate]);
 
   return (
     <div className={`app${topLevel ? ' has-tabbar' : ''}`}>
@@ -58,6 +93,7 @@ export function App() {
         <Route path="/contest/:contestId/edit" element={<ContestBuilderPage />} />
         <Route path="/contest/:contestId/live" element={<ContestLivePage />} />
         <Route path="/me" element={<ProfilePage />} />
+        <Route path="/me/notifications" element={<NotificationsPage />} />
         <Route path="/admin" element={<AdminPage />} />
         {/* Where contest management used to live. */}
         <Route path="/admin/new" element={<Navigate to="/new" replace />} />

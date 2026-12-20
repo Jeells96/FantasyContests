@@ -108,6 +108,8 @@ export function ContestBuilderPage() {
   const [people, setPeople] = useState<Record<string, Person>>({});
   const [pools, setPools] = useState<Pool[]>([]);
   const [invites, setInvites] = useState<ContestInvite[]>([]);
+  /** The group this contest is for, when the creator belongs to more than one. */
+  const [chosenPool, setChosenPool] = useState<string | null>(null);
   const [wagerOn, setWagerOn] = useState(false);
   const [wagerAmount, setWagerAmount] = useState(5);
   const [wagerNote, setWagerNote] = useState('');
@@ -294,6 +296,10 @@ export function ContestBuilderPage() {
        * whoever has joined the group since, and keeps everyone already on it.
        */
       const myPools = people[myKey]?.pools ?? [];
+      const contestPool =
+        myPools.length === 1
+          ? myPools[0]
+          : (chosenPool && myPools.includes(chosenPool) ? chosenPool : null) ?? existing?.poolIds?.[0] ?? null;
       const automatic: ContestInvite[] =
         myPools.length === 1
           ? Object.values(people)
@@ -334,7 +340,9 @@ export function ContestBuilderPage() {
         invites: allInvites,
         inviteKeys: allInvites.map((invite) => invite.key),
         // Whoever shares a pool with the creator sees this without being named.
-        poolIds: people[myKey]?.pools ?? [],
+        // Exactly one group: the creator's only one, or the one they picked.
+        // Joining by code puts people in this group, so it must never be two.
+        poolIds: contestPool ? [contestPool] : [],
         // Always stated, so turning it off on an edit actually removes it.
         wager:
           wagerOn && wagerAmount > 0
@@ -438,6 +446,10 @@ export function ContestBuilderPage() {
     }
   }
 
+  // Someone in two groups has to say which one before publishing.
+  const needsGroup =
+    (people[myKey]?.pools ?? []).length > 1 && !(chosenPool ?? existing?.poolIds?.[0]);
+
   return (
     <main className="page page--wide">
       <div className="stack stack--lg">
@@ -509,10 +521,18 @@ export function ContestBuilderPage() {
             <button
               type="button"
               className="btn btn--go stepnav__go"
-              disabled={!pricing || saving}
+              disabled={!pricing || saving || needsGroup}
               onClick={() => void publish()}
             >
-              {saving ? <span className="spinner" /> : editing ? 'Save changes' : 'Publish contest'}
+              {saving ? (
+                <span className="spinner" />
+              ) : needsGroup ? (
+                'Choose a group below'
+              ) : editing ? (
+                'Save changes'
+              ) : (
+                'Publish contest'
+              )}
             </button>
           ) : null}
         </div>
@@ -858,8 +878,9 @@ export function ContestBuilderPage() {
               people={people}
               pools={pools}
               myKey={myKey}
-              invites={invites}
               onChange={setInvites}
+              chosen={chosenPool ?? existing?.poolIds?.[0] ?? null}
+              onChoose={setChosenPool}
             />
 
             {pricing ? (

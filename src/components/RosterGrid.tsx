@@ -41,10 +41,9 @@ export function RosterGrid({
         >
           <div className="rg-head">
             <span className="rg-rank">{row.rank}</span>
-            <span className="rg-name">
-              {row.teamName ?? row.displayName}
-              {row.wagerIn ? <span className="wager-mark" title="In on the wager">💰</span> : null}
-            </span>
+            {/* The name shortens itself; the 💰 keeps its place after it. */}
+            <span className="rg-name">{row.teamName ?? row.displayName}</span>
+            {row.wagerIn ? <span className="wager-mark" title="In on the wager">💰</span> : null}
           </div>
 
           <div className="rg-total">{row.total.toFixed(1)}</div>

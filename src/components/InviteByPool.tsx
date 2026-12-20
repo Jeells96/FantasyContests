@@ -21,14 +21,17 @@ export function InviteByPool({
   people,
   pools,
   myKey,
-  invites,
   onChange,
+  chosen,
+  onChoose,
 }: {
   people: Record<string, Person>;
   pools: Pool[];
   myKey: string;
-  invites: ContestInvite[];
   onChange: (invites: ContestInvite[]) => void;
+  /** The one group this contest is for. */
+  chosen: string | null;
+  onChoose: (poolId: string) => void;
 }) {
   const myPools = people[myKey]?.pools ?? [];
 
@@ -51,42 +54,29 @@ export function InviteByPool({
       lastName: person.lastName,
       displayName: person.displayName,
     }));
-    // Added to whoever is already invited, so inviting a second pool keeps the first.
-    const byKey = new Map(invites.map((entry) => [entry.key, entry]));
-    for (const entry of next) byKey.set(entry.key, entry);
-    onChange([...byKey.values()]);
+    // One group per contest: choosing another replaces the first.
+    onChange(next);
+    onChoose(poolId);
   };
 
   const nameOf = (poolId: string) => pools.find((pool) => pool.id === poolId)?.name ?? poolId;
-  /** Which of this person's pools are already fully invited. */
-  const invitedKeys = new Set(invites.map((entry) => entry.key));
-  const invitedPools = myPools.filter((poolId) => {
-    const members = membersOf(poolId);
-    return members.length > 0 && members.every((person) => invitedKeys.has(person.key));
-  });
   return (
     <div className="card">
       <div className="section-title">
         <h2 style={{ fontSize: 15 }}>Which group is this for?</h2>
-        {invites.length > 0 ? (
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onChange([])}>
-            Clear
-          </button>
-        ) : null}
       </div>
       <div className="stack" style={{ gap: 6 }}>
         {myPools.map((poolId) => {
-          const already = invitedPools.includes(poolId);
+          const on = chosen === poolId;
           return (
             <button
               key={poolId}
               type="button"
-              className={`btn btn--block${already ? ' btn--primary' : ''}`}
+              className={`btn btn--block${on ? ' btn--primary' : ''}`}
               onClick={() => invite(poolId)}
-              disabled={already}
-              aria-pressed={already}
+              aria-pressed={on}
             >
-              {already ? `${nameOf(poolId)} ✓` : nameOf(poolId)}
+              {on ? `${nameOf(poolId)} ✓` : nameOf(poolId)}
             </button>
           );
         })}

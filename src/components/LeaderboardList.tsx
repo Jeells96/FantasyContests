@@ -64,11 +64,11 @@ export function LeaderboardList({
             >
               <span className="lb-rank">{row.rank}</span>
               <span style={{ minWidth: 0 }}>
-                <span className="lb-name">
-                  {row.teamName ?? row.displayName}
-                  {/* They put money on it. */}
+                {/* The name shortens itself; the 💰 and "you" keep their place after it. */}
+                <span className="lb-name lb-name--row">
+                  <span className="lb-name__text">{row.teamName ?? row.displayName}</span>
                   {row.wagerIn ? <span className="wager-mark" title="In on the wager">💰</span> : null}
-                  {row.isSelf ? <span className="tiny muted"> · you</span> : null}
+                  {row.isSelf ? <span className="tiny muted lb-name__you">· you</span> : null}
                 </span>
                 {row.teamName ? <span className="lb-sub">{row.displayName}</span> : null}
                 <span className="lb-sub">

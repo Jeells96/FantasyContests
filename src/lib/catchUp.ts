@@ -1,7 +1,8 @@
 import { addInvites, getContestsOwnedBy, getGroupContests } from './db';
 import { deriveStatus } from './engine/contestState';
 import { displayKey } from './personKey';
-import type { Person } from './people';
+import { loadPeople, loadPools, setPersonPools, type Person } from './people';
+import { OWNER_KEY } from './owner';
 import { notifyPeople } from './push/notify';
 import type { Contest, ContestInvite } from '../types';
 
@@ -91,4 +92,45 @@ export async function catchUpNewMember(
   }
 
   return { received, sent };
+}
+
+/**
+ * Joining a contest by its code puts you in that contest's group.
+ *
+ * A contest belongs to exactly one group, so a code shared by someone in the
+ * group is as good as the owner adding you by hand: you are added to it, sent
+ * the open invites you would otherwise have missed, and the owner is told who
+ * arrived and where. Nothing happens when you are already in the group, or the
+ * contest has no group (started by someone not yet in one).
+ */
+export async function adoptContestGroup(contest: Contest, myKey: string): Promise<void> {
+  const groups = contest.poolIds ?? [];
+  if (!myKey || groups.length === 0) return;
+  try {
+    const [people, pools] = await Promise.all([loadPeople(), loadPools()]);
+    const me = people[myKey];
+    if (!me) return;
+    const missing = groups.filter((pool) => !me.pools.includes(pool));
+    if (missing.length === 0) return;
+
+    const next = [...me.pools, ...missing];
+    await setPersonPools(myKey, next);
+    const updated: Person = { ...me, pools: next };
+    const directory = { ...people, [myKey]: updated };
+    for (const pool of missing) await catchUpNewMember(updated, pool, directory);
+
+    const names = missing.map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join(' and ');
+    await notifyPeople(
+      [OWNER_KEY],
+      {
+        title: 'Joined by code',
+        body: `${me.displayName} joined ${contest.name} with its code and was added to ${names}.`,
+        url: 'admin',
+        tag: `joined-${myKey}`,
+      },
+      { kind: 'admin' },
+    );
+  } catch {
+    // Joining the contest itself already happened; the group can be set by hand.
+  }
 }

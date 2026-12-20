@@ -596,13 +596,45 @@ h4 {
 
 .input,
 .select {
+  display: block;
   width: 100%;
+  /* A form field may never be wider than the box it sits in. */
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
   padding: 11px 12px;
   border-radius: 10px;
   background: var(--bg-elev);
   border: 1px solid var(--line);
   outline: none;
   transition: border-color 0.14s ease;
+}
+
+/*
+ * Safari on the iPhone gives date and time fields a built-in minimum width
+ * that ignores width: 100%, so they push out past their card. Dropping the
+ * native appearance lets the field obey its box; the native picker still opens
+ * on tap. Left-aligned to match every other field (Safari centres them).
+ */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='month'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+/* Same rule for anything a field can sit in: it shrinks instead of spilling. */
+.field,
+.field > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input:focus,
@@ -3228,4 +3260,139 @@ h4 {
 .stepnav__go {
   flex: 1;
   min-width: 0;
+}
+
+/* ------------------------------------------------------------ install gate --
+ * The only thing a browser tab shows: the site runs from the Home Screen.
+ */
+.gate {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(48px + var(--safe-top)) 20px calc(32px + var(--safe-bottom));
+  background: var(--bar);
+}
+
+.gate__logo {
+  width: min(280px, 78vw);
+  height: auto;
+  margin-bottom: 32px;
+}
+
+.gate__card {
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+.gate__title {
+  font-size: 22px;
+}
+
+.gate__lead {
+  margin: 8px 0 18px;
+  color: var(--text-dim);
+}
+
+.gate__steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.gate__share {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  color: var(--brand);
+}
+
+.gate__install {
+  margin-top: 4px;
+}
+
+.gate__url {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  text-align: center;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.gate__code {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+  text-align: center;
+}
+
+.gate__code-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.gate__code-digits {
+  margin: 6px 0 4px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.gate__code-hint {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.settings__value {
+  flex: none;
+  font-size: 15px;
+  color: var(--text-faint);
+}
+
+.settings__chev--drop svg {
+  transition: transform 0.18s ease;
+}
+
+.settings__chev--open svg {
+  transform: rotate(180deg);
+}
+
+/* The people inside "Allow invites from", set in a little. */
+.settings__row--nested {
+  padding-left: 28px;
+  background: var(--bg-elev-2);
+}
+
+/* A name that has to shorten does it by itself; markers after it stay whole. */
+.wager-mark {
+  flex: none;
+}
+.lb-name--row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.lb-name__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-name__you {
+  flex: none;
+}
+.rg-head .wager-mark,
+.lb-name--row .wager-mark {
+  margin-left: 0;
 }

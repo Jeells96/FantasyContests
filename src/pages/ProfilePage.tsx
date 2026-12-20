@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChangeName } from '../components/ChangeName';
-import { NotifyToggle } from '../components/NotifyToggle';
-import { InviteSources } from '../components/InviteSources';
 import { ChevronRightIcon } from '../components/Icons';
 import { useSession } from '../state/SessionContext';
 
@@ -23,19 +21,14 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <div className="settings-label">Notifications</div>
       <div className="settings">
-        {identity ? <NotifyToggle personKey={personKey} /> : null}
+        <Link to="/me/notifications" className="settings__row">
+          <span className="settings__text">Notifications</span>
+          <span className="settings__chev">
+            <ChevronRightIcon />
+          </span>
+        </Link>
       </div>
-
-      {identity ? (
-        <>
-          <div className="settings-label">Invites from</div>
-          <div className="settings">
-            <InviteSources personKey={personKey} />
-          </div>
-        </>
-      ) : null}
 
       <div className="settings-label">Account</div>
       <div className="settings">

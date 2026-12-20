@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { JoinCode } from '../components/JoinCode';
+import { adoptContestGroup } from '../lib/catchUp';
 import { OwnerControls } from '../components/OwnerControls';
 import { GamePicks } from '../components/GamePicks';
 import { LeaderboardList } from '../components/LeaderboardList';
@@ -42,7 +43,7 @@ type EntryStep = 'roster' | 'picks' | 'wager';
 
 export function ContestPage() {
   const { contestId } = useParams<{ contestId: string }>();
-  const { uid, identity } = useSession();
+  const { uid, identity, personKey } = useSession();
   const data = useContestData(contestId, uid);
   const { contest, players, playersById, standings, entries, myEntry, locked, status } = data;
 
@@ -143,11 +144,15 @@ export function ContestPage() {
   useEffect(() => {
     const invite = query.get('j');
     if (!invite || !contest || invite !== contest.joinCode) return;
-    if (!contest.members.includes(uid)) void joinContest(contest.id, uid);
+    if (!contest.members.includes(uid)) {
+      void joinContest(contest.id, uid);
+      // A share link is a code too: it puts you in the contest's group.
+      void adoptContestGroup(contest, personKey);
+    }
     const next = new URLSearchParams(query);
     next.delete('j');
     setQuery(next, { replace: true });
-  }, [query, contest, uid, setQuery]);
+  }, [query, contest, uid, personKey, setQuery]);
   // Who just scored, shown everywhere a player appears.
   const pointDeltas = usePointDeltas(players, locked);
 

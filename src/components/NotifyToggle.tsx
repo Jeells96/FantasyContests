@@ -55,11 +55,12 @@ export function NotifyToggle({ personKey }: { personKey: string }) {
           setToast({ tone: 'bad', text: result.reason ?? 'Could not turn notifications on.' });
         } else {
           setOn(true);
-          const delivered = await sendTestToSelf(personKey);
+          const queued = await sendTestToSelf(personKey);
+          // Delivery runs on a timer, so say so rather than promising "now".
           setToast(
-            delivered
-              ? { tone: 'ok', text: 'Notifications are on — a test one is on its way.' }
-              : { tone: 'warn', text: 'Notifications are on, but the test did not send. Invites may still arrive.' },
+            queued
+              ? { tone: 'ok', text: 'Notifications are on. A test one will arrive within about 5–15 minutes.' }
+              : { tone: 'warn', text: 'Notifications are on, but the test could not be queued. Invites will still notify you.' },
           );
         }
       }

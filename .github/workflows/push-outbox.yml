@@ -1,0 +1,56 @@
+name: Send notifications
+
+# Delivers the notifications the app queues in Firestore (config/push-outbox).
+#
+# The app cannot send them itself: Apple's push service rejects a browser's
+# cross-origin request, so a phone can subscribe but never send. A scheduled
+# job is the free way to have a server do it. GitHub's timer is best-effort, so
+# a message usually lands 5-15 minutes after it is queued.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  # Run it by hand from the Actions tab to flush the queue straight away.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Only for the keep-awake step below.
+  actions: write
+
+# Never two at once: both would read the same queue and send everything twice.
+concurrency:
+  group: push-outbox
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Deliver queued notifications
+        run: npm run push:outbox
+        env:
+          # Optional. Without the secret the script uses the key in the repo.
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+
+      # GitHub pauses scheduled workflows on a public repo after 60 days with no
+      # activity, which would silently stop notifications over an offseason.
+      # Re-enabling an enabled workflow is a no-op that counts as activity, so
+      # it is done once a day.
+      - name: Stay scheduled through quiet stretches
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%H)" = "12" ] && [ "$(date -u +%M)" -lt 10 ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/push-outbox.yml/enable" && echo "kept awake"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

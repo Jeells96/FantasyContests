@@ -1,6 +1,6 @@
-import { deleteField, doc, getDoc, setDoc } from 'firebase/firestore';
+import { deleteField, doc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { sendPush, fromBase64Url, type PushSubscriptionRecord } from './webpush';
+import { fromBase64Url, type PushSubscriptionRecord } from './webpush';
 
 /**
  * Opting in to being told about an invitation.
@@ -9,20 +9,21 @@ import { sendPush, fromBase64Url, type PushSubscriptionRecord } from './webpush'
  * here: a text message has a per-message price and the free carrier gateways
  * that used to stand in for one are being switched off.
  *
- * The signing key below is in the client on purpose. Keeping it secret would
- * mean running a server, and the only thing it permits is sending a
- * notification to somebody who has already opted in to this site — it unlocks
- * no data. Replacing the pair invalidates every previous sender.
+ * The browser only ever subscribes. It cannot send: Apple's push service
+ * refuses a browser's cross-origin request outright, so a phone has no way to
+ * post to another phone's endpoint. Instead the app leaves the message in a
+ * queue here, and a scheduled GitHub workflow (scripts/push-outbox.ts) signs
+ * and delivers it every few minutes. That is also why no signing key ships in
+ * this bundle: only the public half is needed to subscribe.
  */
 
-/** Generated for this site. The private half is only ever used to sign a send. */
+/** The public half of this site's VAPID pair; subscriptions are bound to it. */
 export const VAPID_PUBLIC_KEY = 'BECeWIvWIQbyoo3WTaPFDrnHA1TnLc6wenFwiSdUNmbn5KvbLvMkTeLt0WuY6YGied1-zhvvrv35edrNgteIzY0';
-const VAPID_PRIVATE_KEY = 'enbbyx2gXbiveeK85R88qPlDC--fyKxgPZCpb6flKss';
-/** Push services want a way to contact the sender; the site itself will do. */
-const VAPID_SUBJECT = 'https://jeells96.github.io/FantasyContests/';
 
 const CONFIG = 'config';
 const SUBS_DOC = 'push-subs';
+/** Messages waiting for the scheduled sender. */
+export const OUTBOX_DOC = 'push-outbox';
 
 /** One device somebody has opted in on. */
 export interface StoredSubscription extends PushSubscriptionRecord {
@@ -31,8 +32,6 @@ export interface StoredSubscription extends PushSubscriptionRecord {
   label?: string;
   savedAt: string;
 }
-
-type SubsByPerson = Record<string, Record<string, StoredSubscription>>;
 
 /* --------------------------------------------------------------- support -- */
 
@@ -104,15 +103,6 @@ async function worker(): Promise<ServiceWorkerRegistration> {
 }
 
 /* ------------------------------------------------------------- the store -- */
-
-async function readAll(): Promise<SubsByPerson> {
-  try {
-    const snapshot = await getDoc(doc(db, CONFIG, SUBS_DOC));
-    return snapshot.exists() ? ((snapshot.data() as { subs?: SubsByPerson }).subs ?? {}) : {};
-  } catch {
-    return {};
-  }
-}
 
 /** Whether this device is currently opted in. */
 export async function isSubscribed(): Promise<boolean> {
@@ -204,66 +194,50 @@ export interface PushMessage {
   tag?: string;
 }
 
-/**
- * Tell some people something.
- *
- * Never throws and never blocks anything important: an invitation that cannot
- * be announced is still an invitation. Endpoints the push service reports as
- * retired are cleaned up as we go, so a reinstalled phone does not collect
- * dead rows forever.
- */
-export async function notifyPeople(personKeys: string[], message: PushMessage): Promise<number> {
-  const wanted = personKeys.filter(Boolean);
-  if (wanted.length === 0) return 0;
-
-  const all = await readAll();
-  const base = import.meta.env.BASE_URL || '/';
-  const payload = {
-    title: message.title,
-    body: message.body,
-    url: message.url ? `${base}${message.url.replace(/^\//, '')}` : base,
-    icon: `${base}icon-192.png`,
-    tag: message.tag,
-  };
-
-  const dead: { key: string; deviceId: string }[] = [];
-  let sent = 0;
-
-  await Promise.all(
-    wanted.flatMap((key) =>
-      Object.values(all[key] ?? {}).map(async (record) => {
-        const result = await sendPush(record, payload, {
-          publicKey: VAPID_PUBLIC_KEY,
-          privateKey: VAPID_PRIVATE_KEY,
-          subject: VAPID_SUBJECT,
-        });
-        if (result.ok) sent += 1;
-        else if (result.gone) dead.push({ key, deviceId: record.deviceId });
-      }),
-    ),
-  );
-
-  if (dead.length > 0) {
-    try {
-      const patch: Record<string, Record<string, unknown>> = {};
-      for (const entry of dead) {
-        patch[entry.key] = { ...(patch[entry.key] ?? {}), [entry.deviceId]: deleteField() };
-      }
-      await setDoc(doc(db, CONFIG, SUBS_DOC), { subs: patch }, { merge: true });
-    } catch {
-      // Tidying is a convenience, never a reason to report a failed send.
-    }
-  }
-  return sent;
+/** One queued message, as the scheduled sender reads it. */
+export interface OutboxItem extends PushMessage {
+  to: string[];
+  createdAt: string;
 }
 
-/** Send a notification to this device, to prove the opt-in worked. */
+function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Queue a notification for some people.
+ *
+ * Each message is written under its own random key with a merge, so two people
+ * inviting at the same moment cannot overwrite each other, and the sender can
+ * remove exactly what it delivered without touching anything that arrived
+ * meanwhile. Never throws: an invitation that cannot be announced is still a
+ * perfectly good invitation.
+ */
+export async function notifyPeople(personKeys: string[], message: PushMessage): Promise<boolean> {
+  const to = [...new Set(personKeys.filter(Boolean))];
+  if (to.length === 0) return false;
+  const item: OutboxItem = {
+    to,
+    title: message.title,
+    body: message.body,
+    ...(message.url ? { url: message.url } : {}),
+    ...(message.tag ? { tag: message.tag } : {}),
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, CONFIG, OUTBOX_DOC), { pending: { [newId()]: item } }, { merge: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Queue a notification to this person, to prove the opt-in worked. */
 export async function sendTestToSelf(personKey: string): Promise<boolean> {
-  return (
-    (await notifyPeople([personKey], {
-      title: 'Notifications are on',
-      body: "That's what an invite will look like.",
-      tag: 'test',
-    })) > 0
-  );
+  return notifyPeople([personKey], {
+    title: 'Notifications are on',
+    body: "That's what an invite will look like.",
+    tag: 'test',
+  });
 }

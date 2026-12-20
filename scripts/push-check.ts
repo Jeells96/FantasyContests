@@ -10,7 +10,7 @@
  *
  *   npm run check:push
  */
-import { createECDH, createPublicKey, createVerify, randomBytes } from 'node:crypto';
+import { createECDH, createPublicKey, createVerify, generateKeyPairSync, randomBytes } from 'node:crypto';
 import ece from 'http_ece';
 import { fromBase64Url, sendPush, toBase64Url, type PushSubscriptionRecord } from '../src/lib/push/webpush';
 
@@ -21,8 +21,18 @@ function check(name: string, condition: boolean, detail?: string): void {
   else failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 }
 
-const VAPID_PUBLIC = 'BECeWIvWIQbyoo3WTaPFDrnHA1TnLc6wenFwiSdUNmbn5KvbLvMkTeLt0WuY6YGied1-zhvvrv35edrNgteIzY0';
-const VAPID_PRIVATE = 'enbbyx2gXbiveeK85R88qPlDC--fyKxgPZCpb6flKss';
+/*
+ * A key pair made fresh for this run. The site's real signing key lives only
+ * as a secret on the notification worker; the check needs a pair, not that one.
+ */
+const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const jwkPublic = pair.publicKey.export({ format: 'jwk' }) as { x: string; y: string };
+const VAPID_PUBLIC = Buffer.concat([
+  Buffer.from([4]),
+  Buffer.from(jwkPublic.x, 'base64url'),
+  Buffer.from(jwkPublic.y, 'base64url'),
+]).toString('base64url');
+const VAPID_PRIVATE = (pair.privateKey.export({ format: 'jwk' }) as { d: string }).d;
 
 /* base64url round trip, which everything else rests on */
 const sample = randomBytes(64);

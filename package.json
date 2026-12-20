@@ -22,10 +22,10 @@
     "check:feed": "esbuild scripts/feed-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=scripts/.build/feed-check.cjs --log-level=error && node scripts/.build/feed-check.cjs",
     "check:push": "esbuild scripts/push-check.ts --bundle --platform=node --format=cjs --target=node20 --external:http_ece --log-level=error --outfile=scripts/.build/push-check.cjs && node scripts/.build/push-check.cjs",
     "check:sw": "esbuild scripts/sw-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/sw-check.cjs && node scripts/.build/sw-check.cjs",
-    "push:send": "esbuild scripts/send-push.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/send-push.cjs && node scripts/.build/send-push.cjs",
-    "push:outbox": "esbuild scripts/push-outbox.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/push-outbox.cjs && node scripts/.build/push-outbox.cjs",
     "check:invites": "esbuild scripts/invite-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/invite-check.cjs && node scripts/.build/invite-check.cjs",
-    "check:layout": "node scripts/layout-check.cjs"
+    "check:layout": "node scripts/layout-check.cjs",
+    "worker:build": "esbuild worker/src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --main-fields=module,main --outfile=worker/dist/worker.js --log-level=warning",
+    "worker:deploy": "npm run worker:build && sh worker/deploy.sh"
   },
   "dependencies": {
     "firebase": "^11.0.2",

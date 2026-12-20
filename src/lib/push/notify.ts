@@ -12,9 +12,11 @@ import { fromBase64Url, type PushSubscriptionRecord } from './webpush';
  * The browser only ever subscribes. It cannot send: Apple's push service
  * refuses a browser's cross-origin request outright, so a phone has no way to
  * post to another phone's endpoint. Instead the app leaves the message in a
- * queue here, and a scheduled GitHub workflow (scripts/push-outbox.ts) signs
- * and delivers it every few minutes. That is also why no signing key ships in
- * this bundle: only the public half is needed to subscribe.
+ * queue here and pings the notification worker (worker/), which signs and
+ * delivers it within a second or two; the worker also checks the queue every
+ * minute in case a ping is lost. No signing key ships in this bundle: only the
+ * public half is needed to subscribe, and the private half is a secret on the
+ * worker.
  */
 
 /** The public half of this site's VAPID pair; subscriptions are bound to it. */
@@ -22,8 +24,22 @@ export const VAPID_PUBLIC_KEY = 'BECeWIvWIQbyoo3WTaPFDrnHA1TnLc6wenFwiSdUNmbn5Kv
 
 const CONFIG = 'config';
 const SUBS_DOC = 'push-subs';
-/** Messages waiting for the scheduled sender. */
+/** Messages waiting for the sender. */
 export const OUTBOX_DOC = 'push-outbox';
+/** The worker that sends them. */
+const SENDER_URL = 'https://jarens-push.jarens-contests.workers.dev';
+
+/**
+ * Tell the sender to look at the queue now. Carries nothing, so it can do no
+ * harm; if it is lost the worker's once-a-minute check sends the message anyway.
+ */
+function pingSender(): void {
+  try {
+    void fetch(`${SENDER_URL}/flush`, { method: 'POST', keepalive: true }).catch(() => undefined);
+  } catch {
+    // The minute-by-minute check will pick it up.
+  }
+}
 
 /** One device somebody has opted in on. */
 export interface StoredSubscription extends PushSubscriptionRecord {
@@ -248,6 +264,7 @@ export async function notifyPeople(
   };
   try {
     await setDoc(doc(db, CONFIG, OUTBOX_DOC), { pending: { [newId()]: item } }, { merge: true });
+    pingSender();
     return true;
   } catch {
     return false;

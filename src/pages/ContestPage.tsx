@@ -33,7 +33,6 @@ import { isEligible, rosterSummary } from '../lib/engine/roster';
 import { markEntered, teamNameFor } from '../lib/identity';
 import { generateTeamName } from '../lib/teamName';
 import { captainEnabled, captainMultiplier, captainPremium } from '../lib/engine/captain';
-import { athleteOf } from '../lib/engine/athlete';
 import { statMeta } from '../lib/stats';
 import { useSession } from '../state/SessionContext';
 import { SPORT_LABELS, type ContestPlayer, type LineupSelection, type Sport } from '../types';
@@ -378,32 +377,6 @@ export function ContestPage() {
 
     if (lineup.some((line) => line.playerId === player.id)) {
       setLineup((current) => current.filter((line) => line.playerId !== player.id));
-      return;
-    }
-
-    // The same person in another game: switch which game counts, in place.
-    const person = athleteOf(player);
-    const otherGame = lineup.find((line) => {
-      const held = playersById.get(line.playerId);
-      return held && athleteOf(held) === person;
-    });
-    if (otherGame) {
-      const held = playersById.get(otherGame.playerId)!;
-      const extra =
-        player.salary -
-        held.salary +
-        (otherGame.captain ? captainPremium(player, capMultiplier) - captainPremium(held, capMultiplier) : 0);
-      if (extra > cap - salaryUsed) {
-        setToast({ tone: 'bad', text: `That game of ${player.name}'s costs ${formatMoney(extra)} more than you have left.` });
-        return;
-      }
-      setLineup((current) =>
-        current.map((line) => (line.slotId === otherGame.slotId ? { ...line, playerId: player.id } : line)),
-      );
-      setToast({
-        tone: 'ok',
-        text: `${player.name} now counts for ${player.isHome ? 'vs' : '@'} ${player.opponentAbbr}${player.gameDay ? ` (${player.gameDay})` : ''}.`,
-      });
       return;
     }
 

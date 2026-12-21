@@ -3,8 +3,8 @@
  *
  * A contest can include the same team more than once — four Blazers games in
  * a week — so the same player appears once per game. Each appearance is its
- * own pool entry with its own id and its own price, and a lineup may hold only
- * one of them: you pick which of their games counts.
+ * own pool entry with its own id and its own price, and acts as a separate
+ * player: a lineup can hold the same person for more than one of their games.
  */
 
 interface Listed {

@@ -47,7 +47,6 @@ export function bestPossibleLineup(
   captain: CaptainRules,
 ): OptimalLineup | null {
   if (players.length === 0 || slots.length === 0) return null;
-  players = dedupe(players);
   if (isOpenRoster(slots)) {
     const solved = solveOpenRoster(players, slots.length, cap, captain);
     if (solved) return solved;
@@ -232,22 +231,8 @@ function finalize(picks: OptimalPick[], exact: boolean): OptimalLineup {
   };
 }
 
-/**
- * One entry per person. Someone listed once per game keeps only their best
- * game (cheaper on a tie), since a lineup can only hold one of them.
- */
+/** One entry per listing. Each game of a player is its own listing. */
 function dedupe(players: ContestPlayer[]): ContestPlayer[] {
-  const best = new Map<string, ContestPlayer>();
-  for (const player of players) {
-    const person = player.athleteId ?? player.id;
-    const held = best.get(person);
-    if (
-      !held ||
-      pointsOf(player) > pointsOf(held) ||
-      (pointsOf(player) === pointsOf(held) && player.salary < held.salary)
-    ) {
-      best.set(person, player);
-    }
-  }
-  return [...best.values()];
+  const seen = new Set<string>();
+  return players.filter((player) => (seen.has(player.id) ? false : (seen.add(player.id), true)));
 }

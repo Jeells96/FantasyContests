@@ -16,6 +16,9 @@ import { sendPush, type PushSubscriptionRecord } from '../../src/lib/push/webpus
 import { recipientsFor } from '../../src/lib/push/policy';
 import { inboxDocId, planInbox, type InboxItem } from '../../src/lib/push/inboxPlan';
 import { DELETE, getDoc, listDocs, patchDoc, PreconditionFailed, queryRange, type Change } from './firestore';
+import { fetchSpreads } from '../../src/lib/providers/odds';
+import { keysForUids, linesMessage, newlyLined } from '../../src/lib/push/lines';
+import type { ContestGame } from '../../src/types';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -30,7 +33,7 @@ const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface OutboxItem {
   to: string[];
-  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry';
+  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry' | 'lines';
   from?: string;
   title: string;
   body: string;
@@ -203,6 +206,69 @@ async function remind(): Promise<number> {
   return queued;
 }
 
+/** How often the worker looks for a line that has not posted, per contest. */
+const LINES_EVERY_MS = 30 * 60 * 1000;
+
+/**
+ * Lines that post after a contest was made: store them and tell entrants.
+ *
+ * The app does this too while someone has the contest open; this covers the
+ * hours when nobody does. The games are written only if the contest is
+ * unchanged since it was read, so a line the app stored meanwhile is not
+ * stored or announced a second time.
+ */
+async function pullLines(): Promise<number> {
+  const now = Date.now();
+  const rows = await queryRange(
+    'contests',
+    'lastGameStart',
+    new Date(now).toISOString(),
+    new Date(now + 21 * 86_400_000).toISOString(),
+  );
+  let announced = 0;
+  for (const row of rows) {
+    const data = row.data as Record<string, unknown>;
+    if (data.finalizedAt || !(data.gameWinner as { enabled?: boolean } | undefined)?.enabled) continue;
+    const last = Date.parse(String(data.lastSpreadCheckAt ?? ''));
+    if (Number.isFinite(last) && now - last < LINES_EVERY_MS) continue;
+    const games = (data.games ?? []) as unknown as ContestGame[];
+    const pending = games.filter(
+      (game) => !(game.spread && Number.isFinite(game.spread.homeSpread)) && game.state === 'pre' && Date.parse(game.startTime) > now,
+    );
+    if (pending.length === 0) continue;
+
+    const spreads = await fetchSpreads(pending).catch(() => new Map());
+    const next = games.map((game) => (spreads.has(game.id) && !game.spread ? { ...game, spread: spreads.get(game.id) } : game));
+    const added = newlyLined(games, next);
+    const stamp: Change = [['lastSpreadCheckAt'], new Date(now).toISOString()];
+    if (added.length === 0) {
+      await patchDoc(`contests/${row.id}`, [stamp]);
+      continue;
+    }
+    try {
+      await patchDoc(`contests/${row.id}`, [[['games'], next], stamp], row.updateTime);
+    } catch (error) {
+      if (error instanceof PreconditionFailed) continue; // changed meanwhile: look again next time
+      throw error;
+    }
+    const [standings, people] = await Promise.all([listDocs(`contests/${row.id}/standings`), getDoc('config/people')]);
+    const entered = new Set(standings.filter((s) => s.data.submitted === true).map((s) => s.id));
+    const to = keysForUids((people.data.people ?? {}) as Record<string, { uid?: string; deviceIds?: string[] }>, entered);
+    if (to.length === 0) continue;
+    const item: OutboxItem = {
+      to,
+      kind: 'lines',
+      ...linesMessage(String(data.name ?? 'Your contest'), added),
+      url: `contest/${row.id}`,
+      tag: `lines-${row.id}`,
+      createdAt: new Date(now).toISOString(),
+    };
+    await patchDoc('config/push-outbox', [[['pending', `lines-${row.id}-${now}`], item]]);
+    announced += 1;
+  }
+  return announced;
+}
+
 const cors = {
   'Access-Control-Allow-Origin': ORIGIN,
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
@@ -231,6 +297,7 @@ export default {
     ctx.waitUntil(
       remind()
         .catch(() => 0)
+        .then(() => pullLines().catch(() => 0))
         .then(() => flush(env)),
     );
   },

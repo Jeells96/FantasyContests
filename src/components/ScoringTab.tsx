@@ -108,6 +108,7 @@ export function ScoringTab({
                       <span className="faint">
                         {' '}
                         {pick.player.position} · {pick.player.teamAbbr}
+                        {pick.player.gameDay ? ` · ${pick.player.gameDay}` : ''}
                       </span>
                     </span>
                     <span className="num faint">{formatMoney(pick.salary)}</span>
@@ -238,6 +239,7 @@ export function ScoringTab({
                       <span className="faint">
                         {' '}
                         · {player.position} · {player.teamAbbr}
+                        {player.gameDay ? ` · ${player.gameDay}` : ''}
                       </span>
                     </span>
                     {player.statLine ? <span className="feed__stats">{player.statLine}</span> : null}

@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { getContest, patchContest } from '../lib/db';
+import { getContest, getStandings, saveNewLines } from '../lib/db';
+import { loadPeople } from '../lib/people';
+import { notifyPeople } from '../lib/push/notify';
+import { keysForUids, linesMessage } from '../lib/push/lines';
 import { deriveStatus } from '../lib/engine/contestState';
 import { hasSpread, pickOpen } from '../lib/engine/spread';
-import { withSpreads } from '../lib/providers/odds';
-import type { Contest } from '../types';
+import { fetchSpreads } from '../lib/providers/odds';
+import type { Contest, ContestGame } from '../types';
 
 /** How often an open contest looks for lines that have not posted yet. */
 const TICK_MS = 120_000;
@@ -29,19 +32,28 @@ export async function pullMissingSpreads(contestId: string): Promise<number> {
   const pending = fresh.games.filter((game) => !hasSpread(game) && pickOpen(game));
   if (pending.length === 0) return 0;
 
-  const filled = await withSpreads(pending);
-  const found = new Map(filled.filter((game) => hasSpread(game)).map((game) => [game.id, game.spread]));
-  await patchContest(contestId, {
-    ...(found.size > 0
-      ? {
-          games: fresh.games.map((game) =>
-            found.has(game.id) ? { ...game, spread: found.get(game.id) ?? null } : game,
-          ),
-        }
-      : {}),
-    lastSpreadCheckAt: new Date().toISOString(),
-  });
-  return found.size;
+  const spreads = await fetchSpreads(pending);
+  const added = await saveNewLines(contestId, spreads);
+  // Only the write that added a line tells anyone, so nobody hears it twice.
+  if (added.length > 0) void announceLines(fresh, added);
+  return added.length;
+}
+
+/** Tell everyone entered that these games can be picked now. */
+async function announceLines(contest: Contest, games: ContestGame[]): Promise<void> {
+  try {
+    const [standings, people] = await Promise.all([getStandings(contest.id), loadPeople()]);
+    const entered = new Set(standings.filter((row) => row.submitted).map((row) => row.uid));
+    const to = keysForUids(people, entered);
+    if (to.length === 0) return;
+    await notifyPeople(
+      to,
+      { ...linesMessage(contest.name, games), url: `contest/${contest.id}`, tag: `lines-${contest.id}` },
+      { kind: 'lines' },
+    );
+  } catch {
+    // The lines are saved either way; this is only news.
+  }
 }
 
 /**

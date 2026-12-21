@@ -5,6 +5,12 @@ export type ProviderGame = ContestGame;
 
 export interface PoolPlayer {
   id: string;
+  /**
+   * The provider's own id for the person, when it differs from \`id\`. A player
+   * in several of a contest's games is listed once per game, each with its own
+   * \`id\`; this is what their stats and plays are looked up by.
+   */
+  athleteId?: string;
   sport: Sport;
   name: string;
   shortName?: string;

@@ -7,6 +7,8 @@ import { inviteAllowed, recipientsFor } from '../src/lib/push/policy';
 import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, type Pool } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
+import { athleteOf, splitMultiGame } from '../src/lib/engine/athlete';
+import { gameDay, keysForUids, linesMessage, newlyLined } from '../src/lib/push/lines';
 import { reminderDue, reminderMessage, reminderTargets } from '../src/lib/push/reminders';
 import { planInbox, readInbox, type InboxItem } from '../src/lib/push/inboxPlan';
 import { debtsFor, outstanding, resultMessages, settle, settlementKeys } from '../src/lib/engine/settlement';
@@ -312,6 +314,41 @@ void (async () => {
     check('someone the creator left off is not reminded', !to.includes('leftoff'));
     check('a stranger is not reminded', !to.includes('stranger'));
     check('the message says how long', reminderMessage(contest, now).body === "Sunday slate locks in 30 minutes and you haven't submitted a lineup yet.");
+  }
+
+  // ---- "lines are up" ----
+  {
+    const g = (id: string, start: string, spread?: number) => ({
+      id, startTime: start, home: { abbreviation: 'LAL' }, away: { abbreviation: 'POR' },
+      spread: spread === undefined ? null : { homeSpread: spread },
+    });
+    const before = [g('1', '2026-12-22T03:00:00Z', -4.5), g('2', '2026-12-24T03:00:00Z'), g('3', '2026-12-26T03:30:00Z')];
+    const after = [g('1', '2026-12-22T03:00:00Z', -4.5), g('2', '2026-12-24T03:00:00Z', 2.5), g('3', '2026-12-26T03:30:00Z')];
+    const added = newlyLined(before, after);
+    check('only the game that just got a line counts', added.map((x) => x.id).join() === '2');
+    check('a line already there is never news again', newlyLined(after, after).length === 0);
+    check('a 7pm Pacific game is filed under its own day', gameDay('2026-12-24T03:00:00Z') === 'Wed', gameDay('2026-12-24T03:00:00Z'));
+    const msg = linesMessage('Blazers week', added);
+    check('the message names the game and its day', msg.body === 'Blazers week: POR @ LAL (Wed). Make your pick.' && msg.title === 'A line is up', msg.body);
+    const keys = keysForUids({ a: { uid: 'u-a', deviceIds: [] }, b: { uid: 'u-b', deviceIds: ['d-b'] }, c: { uid: 'u-c' } }, new Set(['u-a', 'd-b']));
+    check('only entrants are told', keys.join() === 'a,b', keys.join());
+  }
+
+  // ---- one person, several games ----
+  {
+    const players = [
+      { id: 'deni', gameId: 'g3', name: 'Deni' },
+      { id: 'deni', gameId: 'g1', name: 'Deni' },
+      { id: 'deni', gameId: 'g2', name: 'Deni' },
+      { id: 'tatum', gameId: 'g2', name: 'Tatum' },
+    ];
+    const split = splitMultiGame(players, ['g1', 'g2', 'g3']);
+    const ids = split.map((p) => p.id);
+    check('every appearance gets its own id', new Set(ids).size === 4, ids.join());
+    check('the first game keeps the plain id', split.find((p) => p.gameId === 'g1')?.id === 'deni');
+    check('later games get their own', split.find((p) => p.gameId === 'g3')?.id === 'deni-gg3', ids.join());
+    check('stats still find the person', split.every((p) => p.name !== 'Deni' || athleteOf(p) === 'deni'));
+    check('someone in one game is untouched', split.find((p) => p.name === 'Tatum')?.id === 'tatum' && !(split.find((p) => p.name === 'Tatum') as { athleteId?: string } | undefined)?.athleteId);
   }
 
   console.log(`\n${pass} checks passed`);

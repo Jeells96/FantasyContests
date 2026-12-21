@@ -1,3 +1,4 @@
+import { splitMultiGame } from '../engine/athlete';
 import type { Sport } from '../../types';
 import { EspnProvider } from './espn';
 import { MlbProvider } from './mlb';
@@ -46,7 +47,9 @@ export async function buildPlayerPool(games: ProviderGame[], options: BuildPoolO
       options,
     ),
   );
-  return pools.flat();
+  // Someone in several of the games is listed once per game, each its own entry.
+  const order = [...games].sort((a, b) => a.startTime.localeCompare(b.startTime)).map((game) => game.id);
+  return splitMultiGame(pools.flat(), order);
 }
 
 /** Poll live stats for every game in a contest. */

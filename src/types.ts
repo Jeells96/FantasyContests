@@ -122,6 +122,13 @@ export interface ContestPlayer {
   opponentAbbr: string;
   isHome: boolean;
   gameId: string;
+  /** The provider's id for the person when they are listed once per game; see PoolPlayer. */
+  athleteId?: string;
+  /**
+   * "Tue": the day of this player's game, set on load only when the contest's
+   * games fall on more than one day, so a team playing twice is never mixed up.
+   */
+  gameDay?: string;
   headshot?: string;
   jersey?: string;
   injuryStatus?: string;

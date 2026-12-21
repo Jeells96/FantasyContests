@@ -83,8 +83,29 @@ export function useContestData(contestId: string | undefined, uid: string | null
     return listenEntries(contestId, setEntries, () => undefined);
   }, [contestId, locked]);
 
-  const playersById = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
+  // The day each game is on, when the slate spans more than one.
+  const gamesKey = (contest?.games ?? []).map((game) => `${game.sport}:${game.id}:${game.startTime}`).join('|');
+  const gameDays = useMemo(() => {
+    const games = contest?.games ?? [];
+    const dates = new Set(games.map((game) => new Date(game.startTime).toDateString()));
+    if (dates.size < 2) return null;
+    return new Map(
+      games.map((game) => [
+        `${game.sport}:${game.id}`,
+        new Date(game.startTime).toLocaleDateString(undefined, { weekday: 'short' }),
+      ]),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gamesKey]);
+  const dayed = useMemo(
+    () =>
+      gameDays
+        ? players.map((player) => ({ ...player, gameDay: gameDays.get(`${player.sport}:${player.gameId}`) }))
+        : players,
+    [players, gameDays],
+  );
+  const playersById = useMemo(() => new Map(dayed.map((player) => [player.id, player])), [dayed]);
   const status = useMemo(() => (contest ? deriveStatus(contest) : 'open'), [contest, tick]);
 
-  return { contest, players, playersById, standings, entries, myEntry, locked, status, loading, error };
+  return { contest, players: dayed, playersById, standings, entries, myEntry, locked, status, loading, error };
 }

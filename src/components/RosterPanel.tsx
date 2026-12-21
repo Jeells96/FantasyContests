@@ -98,6 +98,7 @@ export function RosterPanel({
                     </span>
                     <span className="player__meta">
                       {player.position} · {player.teamAbbr} {player.isHome ? 'vs' : '@'} {player.opponentAbbr}
+                      {player.gameDay ? ` · ${player.gameDay}` : ''}
                     </span>
                   </span>
                 </>

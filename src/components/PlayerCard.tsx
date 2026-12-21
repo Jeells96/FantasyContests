@@ -109,6 +109,7 @@ export function PlayerCard({
           <span className="player__meta">
             <span className="pos-tag">{player.position}</span>
             {player.teamAbbr} {player.isHome ? 'vs' : '@'} {player.opponentAbbr}
+            {player.gameDay ? ` · ${player.gameDay}` : ''}
           </span>
           {player.statLine ? (
             <span className="player__stats">

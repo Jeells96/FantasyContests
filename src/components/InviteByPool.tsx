@@ -9,6 +9,7 @@ import {
   type Person,
   type Pool,
 } from '../lib/people';
+import { OWNER_KEY } from '../lib/owner';
 import type { Contest } from '../types';
 
 export interface InviteSelection {
@@ -97,7 +98,14 @@ export function InviteByPool({
 
   if (groups.length === 0) return null;
 
-  const nameOf = (poolId: string) => pools.find((pool) => pool.id === poolId)?.name ?? poolId;
+  // Group names are Jaren's own labels: only he sees them. Everyone else sees
+  // a group as the people in it.
+  const isOwner = myKey === OWNER_KEY;
+  const peopleIn = (poolId: string) => {
+    const names = groupMembers(people, poolId, myKey).map((member) => member.firstName);
+    return names.length === 0 ? 'Just you' : names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+  };
+  const nameOf = (poolId: string) => (isOwner ? pools.find((pool) => pool.id === poolId)?.name ?? poolId : peopleIn(poolId));
   const setAll = (on: boolean) => setLocal(Object.fromEntries(members.map((member) => [member.key, on])));
 
   return (
@@ -129,7 +137,7 @@ export function InviteByPool({
       {groupId ? (
         members.length === 0 ? (
           <p className="tiny muted" style={{ margin: 0 }}>
-            Nobody else is in {nameOf(groupId)} yet.
+            Nobody else is in {isOwner ? nameOf(groupId) : 'your group'} yet.
           </p>
         ) : (
           <>
@@ -140,7 +148,8 @@ export function InviteByPool({
               aria-expanded={open}
             >
               <span>
-                Inviting <strong>{invited.size}</strong> of {members.length} in {nameOf(groupId)}
+                Inviting <strong>{invited.size}</strong> of {members.length}
+                {isOwner ? ` in ${nameOf(groupId)}` : ''}
               </span>
               <span className={`invitepick__chev${open ? ' invitepick__chev--open' : ''}`} aria-hidden="true">
                 ▾
@@ -167,7 +176,7 @@ export function InviteByPool({
                         onChange={(event) => setLocal((current) => ({ ...current, [member.key]: event.target.checked }))}
                       />
                       <span className="invitepick__name">{member.displayName}</span>
-                      {tags.map((tag) => (
+                      {(isOwner ? tags : []).map((tag) => (
                         <span className="pill invitepick__tag" key={tag.id}>
                           {tag.name}
                         </span>
@@ -176,7 +185,7 @@ export function InviteByPool({
                   );
                 })}
                 <p className="tiny faint" style={{ margin: '8px 0 0' }}>
-                  Your picks are remembered for your next {nameOf(groupId)} contest.
+                  Your picks are remembered for your next contest{isOwner ? ` in ${nameOf(groupId)}` : ''}.
                 </p>
               </div>
             ) : null}

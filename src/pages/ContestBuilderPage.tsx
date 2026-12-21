@@ -48,6 +48,7 @@ function toPoolPlayer(player: ContestPlayer): PoolPlayer {
     opponentAbbr: player.opponentAbbr,
     isHome: player.isHome,
     gameId: player.gameId,
+    ...(player.athleteId ? { athleteId: player.athleteId } : {}),
     headshot: player.headshot,
     jersey: player.jersey,
     injuryStatus: player.injuryStatus,

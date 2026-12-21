@@ -129,6 +129,7 @@ export function LeaderboardList({
                               <span className="faint">
                                 {' '}
                                 {line.player.position} · {line.player.teamAbbr}
+                                {line.player.gameDay ? ` · ${line.player.gameDay}` : ''}
                               </span>
                               {line.player.statLine ? (
                                 <div className="tiny faint">

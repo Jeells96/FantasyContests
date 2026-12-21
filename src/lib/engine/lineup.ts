@@ -61,11 +61,13 @@ export function validateLineup(
       errors.push(`Unknown player in ${slot.label}`);
       continue;
     }
-    if (seenPlayers.has(player.id)) {
-      errors.push(`${player.name} appears more than once`);
+    // One appearance per person: someone in several games counts once.
+    const person = player.athleteId ?? player.id;
+    if (seenPlayers.has(person)) {
+      errors.push(`${player.name} appears more than once — pick one of their games`);
       continue;
     }
-    seenPlayers.add(player.id);
+    seenPlayers.add(person);
 
     if (!isEligible(player, slot)) {
       errors.push(`${player.name} (${player.position}) is not eligible for ${slot.label}`);

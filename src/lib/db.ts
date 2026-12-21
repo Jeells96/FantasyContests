@@ -23,7 +23,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { poolChunkSignature } from './engine/liveSync';
-import type { Contest, ContestInvite, ContestPlayer, Entry, LineupSelection, Standing } from '../types';
+import type { Contest, ContestGame, ContestInvite, ContestPlayer, Entry, LineupSelection, Standing } from '../types';
 
 /**
  * Firestore access layer.
@@ -805,4 +805,36 @@ export function listenAllContests(onChange: (contests: Contest[]) => void): Unsu
       ),
     () => onChange([]),
   );
+}
+
+/* ------------------------------------------------------------- new lines -- */
+
+/**
+ * Store lines for games that still had none, and say which ones this write
+ * added. Done in a transaction against the latest copy, so a game someone
+ * else lined meanwhile is left alone and not counted twice.
+ */
+export async function saveNewLines(
+  contestId: string,
+  spreads: Map<string, NonNullable<ContestGame['spread']>>,
+): Promise<ContestGame[]> {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, CONTESTS, contestId);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return [];
+    const games = (snap.data().games ?? []) as ContestGame[];
+    const added: ContestGame[] = [];
+    const next = games.map((game) => {
+      const spread = spreads.get(game.id);
+      if (!spread || (game.spread && Number.isFinite(game.spread.homeSpread))) return game;
+      const lined = { ...game, spread };
+      added.push(lined);
+      return lined;
+    });
+    tx.update(ref, {
+      ...(added.length > 0 ? { games: next } : {}),
+      lastSpreadCheckAt: new Date().toISOString(),
+    });
+    return added;
+  });
 }

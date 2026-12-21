@@ -145,6 +145,7 @@ export function priceContest(
       opponentAbbr: p.opponentAbbr,
       isHome: p.isHome,
       gameId: p.gameId,
+      ...(p.athleteId ? { athleteId: p.athleteId } : {}),
       headshot: p.headshot,
       jersey: p.jersey,
       injuryStatus: p.injuryStatus,

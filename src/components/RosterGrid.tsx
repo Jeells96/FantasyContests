@@ -90,6 +90,7 @@ export function RosterGrid({
                           '—'
                         )}
                       </span>
+                      {line.player?.gameDay ? <span className="rg-day">{line.player.gameDay}</span> : null}
                       <span className={`rg-pts rg-pts--${phase}`}>
                         {phase === 'pre' && line.player ? (
                           <span className="rg-proj" title="Projected — this game has not started">

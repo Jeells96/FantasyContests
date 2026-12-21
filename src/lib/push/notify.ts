@@ -222,7 +222,7 @@ export interface PushMessage {
  *  - result: a contest is final — who won, and any money owed.
  *  - payment: one person to another about money between them.
  */
-export type MessageKind = 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry';
+export type MessageKind = 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry' | 'lines';
 
 /** One queued message, as the scheduled sender reads it. */
 export interface OutboxItem extends PushMessage {

@@ -1,3 +1,4 @@
+import { athleteOf } from './athlete';
 import type { Contest, ContestGame, ContestPlayer, ScoringLogEntry } from '../../types';
 import type { GamePlay, LiveGameStats } from '../providers/types';
 import { computeRawFantasyPoints } from '../scoring';
@@ -65,7 +66,7 @@ export function applyLiveResults(
 
   const players: ContestPlayer[] = pool.map((player) => {
     const result = byGame.get(player.gameId);
-    const stats = result?.players[player.id];
+    const stats = result?.players[athleteOf(player)];
     const table = contest.scoring[player.sport];
     const raw = stats ? computeRawFantasyPoints(stats, table) : player.rawPoints ?? 0;
     const factor = normalizationFactor(contest.normalization, player.sport);
@@ -205,7 +206,7 @@ export function findPlay(
   }
 
   for (let index = plays.length - 1; index >= 0; index -= 1) {
-    if (plays[index].athleteIds?.includes(player.id)) return plays[index];
+    if (plays[index].athleteIds?.includes(athleteOf(player))) return plays[index];
   }
 
   // Football names nobody on the play, so the text is all there is. Only a

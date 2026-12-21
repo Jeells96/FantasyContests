@@ -3755,3 +3755,21 @@ input::-webkit-date-and-time-value {
   font-size: 13px;
   color: var(--text-dim);
 }
+
+/* Which day a player's game is on, in the compact lineup grid. */
+.rg-day {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+/* Which day a player's game is on, in the compact lineup grid. */
+.rg-day {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}

@@ -37,6 +37,7 @@ export function PlayerSheet({
         <span className="pill">{player.position}</span>
         <span className="pill">
           {player.teamAbbr} {player.isHome ? 'vs' : '@'} {player.opponentAbbr}
+          {player.gameDay ? ` · ${player.gameDay}` : ''}
         </span>
         {player.jersey ? <span className="pill">#{player.jersey}</span> : null}
         {player.injuryStatus ? <span className="pill pill--warn">{player.injuryStatus}</span> : null}

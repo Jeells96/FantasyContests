@@ -1009,6 +1009,7 @@ export function ContestPage() {
             pointDeltas={pointDeltas}
             locked={locked}
             selfUid={uid}
+            rankByUid={new Map(leaderboard.map((row) => [row.uid, row.rank]))}
             onOpenPlayer={openPlayer}
           />
         ) : null}

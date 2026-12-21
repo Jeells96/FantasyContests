@@ -2865,12 +2865,7 @@ input::-webkit-date-and-time-value {
 }
 
 .play__owners {
-  margin-left: auto;
-  flex: none;
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  margin-top: 4px;
 }
 
 .play__pl-sub {
@@ -3772,4 +3767,31 @@ input::-webkit-date-and-time-value {
   font-weight: 700;
   color: var(--text-faint);
   text-transform: uppercase;
+}
+
+/* Who has a player: three at most, the rest behind "+N". */
+.owners {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.owners--open {
+  flex-wrap: wrap;
+}
+.owners .owner-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owner-tag--more {
+  flex: none !important;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
 }

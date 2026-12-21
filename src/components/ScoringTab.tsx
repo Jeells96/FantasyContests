@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/engine/lineup';
 import { DeltaBadge, Empty, Initials, shortPersonName } from './ui';
 import { PlayerName } from './PlayerName';
 import { PlayFeed } from './PlayFeed';
+import { OwnerBadges, type Owner } from './OwnerBadges';
 
 /**
  * The scoring tab: who is putting up points, who has them, and the best score
@@ -18,6 +19,7 @@ export function ScoringTab({
   pointDeltas,
   locked,
   selfUid,
+  rankByUid,
   onOpenPlayer,
 }: {
   contest: Contest;
@@ -26,6 +28,8 @@ export function ScoringTab({
   pointDeltas: Map<string, number>;
   locked: boolean;
   selfUid: string | null;
+  /** Leaderboard position by entrant, so the leaders' badges come first. */
+  rankByUid?: Map<string, number>;
   onOpenPlayer?: (playerId: string) => void;
 }) {
   const [showBest, setShowBest] = useState(false);
@@ -35,19 +39,24 @@ export function ScoringTab({
 
   /** playerId -> the teams rostering them. Only knowable once rosters unlock. */
   const owners = useMemo(() => {
-    const map = new Map<string, { label: string; isSelf: boolean; isCaptain: boolean }[]>();
+    const map = new Map<string, Owner[]>();
     if (!locked) return map;
     for (const entry of entries) {
       // Short enough to sit under a feed row: "Savannah T."
       const label = shortPersonName(entry.displayName);
       for (const line of entry.lineup) {
         const list = map.get(line.playerId) ?? [];
-        list.push({ label, isSelf: entry.uid === selfUid, isCaptain: Boolean(line.captain) });
+        list.push({
+          label,
+          isSelf: entry.uid === selfUid,
+          isCaptain: Boolean(line.captain),
+          rank: rankByUid?.get(entry.uid) ?? Number.MAX_SAFE_INTEGER,
+        });
         map.set(line.playerId, list);
       }
     }
     return map;
-  }, [entries, locked, selfUid]);
+  }, [entries, locked, selfUid, rankByUid]);
 
   // Computed on demand: it is a knapsack over the whole pool.
   const best = useMemo(
@@ -265,22 +274,11 @@ export function ScoringTab({
 const FEED_PREVIEW = 5;
 
 /** Who has this player, once rosters are public. */
-function OwnerTags({
-  owners,
-  locked,
-}: {
-  owners?: { label: string; isSelf: boolean; isCaptain: boolean }[];
-  locked: boolean;
-}) {
+function OwnerTags({ owners, locked }: { owners?: Owner[]; locked: boolean }) {
   if (!locked || !owners || owners.length === 0) return null;
   return (
     <span className="feed__owners">
-      {owners.map((owner, index) => (
-        <span key={`${owner.label}-${index}`} className={`owner-tag${owner.isSelf ? ' owner-tag--self' : ''}`}>
-          {owner.isCaptain ? <span className="owner-tag__cpt">C</span> : null}
-          {owner.label}
-        </span>
-      ))}
+      <OwnerBadges owners={owners} />
     </span>
   );
 }

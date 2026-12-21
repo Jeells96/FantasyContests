@@ -1,3 +1,4 @@
+import { OwnerBadges, type Owner } from './OwnerBadges';
 import { useMemo, useState } from 'react';
 import type { Contest, ContestPlayer, FeedPlay } from '../types';
 import { PlayerName } from './PlayerName';
@@ -19,7 +20,7 @@ export function PlayFeed({
 }: {
   contest: Contest;
   players: ContestPlayer[];
-  owners: Map<string, { label: string; isSelf: boolean; isCaptain: boolean }[]>;
+  owners: Map<string, Owner[]>;
   locked: boolean;
   onOpenPlayer?: (playerId: string) => void;
 }) {
@@ -151,7 +152,7 @@ function PlayRow({
   onOpenPlayer,
 }: {
   play: FeedPlay;
-  owners: Map<string, { label: string; isSelf: boolean; isCaptain: boolean }[]>;
+  owners: Map<string, Owner[]>;
   locked: boolean;
   totals: Map<string, number>;
   positions: Map<string, string>;
@@ -185,20 +186,13 @@ function PlayRow({
                 <span className="play__plname">
                   <PlayerName name={person.playerName} playerId={person.playerId} onOpenPlayer={onOpenPlayer} />
                 </span>
-                {locked && held && held.length > 0 ? (
-                  <span className="play__owners">
-                    {held.map((owner, index) => (
-                      <span
-                        key={`${owner.label}-${index}`}
-                        className={`owner-tag${owner.isSelf ? ' owner-tag--self' : ''}`}
-                      >
-                        {owner.isCaptain ? <span className="owner-tag__cpt">C</span> : null}
-                        {owner.label}
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
               </div>
+              {/* Their own line, so they never crowd the name. */}
+              {locked && held && held.length > 0 ? (
+                <div className="play__owners">
+                  <OwnerBadges owners={held} />
+                </div>
+              ) : null}
               <div className="play__pl-sub tiny faint">
                 {[position, person.teamAbbr].filter(Boolean).join(' · ')}
                 {person.statLine ? ` · ${person.statLine}` : ''}

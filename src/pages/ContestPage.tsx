@@ -24,7 +24,7 @@ import { ScoreStrip } from '../components/ScoreStrip';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { usePendingSpreads } from '../hooks/usePendingSpreads';
 import { useCopyableLineups, type CopyableLineup } from '../hooks/useCopyableLineups';
-import { joinContest, saveEntry } from '../lib/db';
+import { joinContest, saveEntry, saveEntryPick } from '../lib/db';
 import { formatCountdown, formatDateTime, formatGameTime } from '../lib/engine/contestState';
 import { buildLeaderboard } from '../lib/engine/leaderboard';
 import { formatMoney, validateEntry } from '../lib/engine/lineup';
@@ -922,7 +922,16 @@ export function ContestPage() {
                       picks={picks}
                       contestId={contest.id}
                       bonusPoints={contest.gameWinner.bonusPoints}
-                      onPick={(gameId, teamId) => setPicks((current) => ({ ...current, [gameId]: teamId }))}
+                      onPick={(gameId, teamId) => {
+                        setPicks((current) => ({ ...current, [gameId]: teamId }));
+                        // Already entered: a pick saves the moment it is tapped,
+                        // with no Next or Update to press.
+                        if (myEntry && !locked) {
+                          void saveEntryPick(contest.id, uid, gameId, teamId)
+                            .then(() => setToast({ tone: 'ok', text: 'Pick saved.' }))
+                            .catch(() => setToast({ tone: 'bad', text: 'Could not save that pick. Try again.' }));
+                        }
+                      }}
                     />
                   </div>
                 ) : null}

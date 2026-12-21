@@ -241,6 +241,14 @@ export async function setLatePick(
   );
 }
 
+/**
+ * Save one pick into an entry that is already in, before lock. Kept on the
+ * entry itself, which nobody else can read until the contest locks.
+ */
+export async function saveEntryPick(contestId: string, uid: string, gameId: string, teamId: string): Promise<void> {
+  await setDoc(doc(db, CONTESTS, contestId, ENTRIES, uid), { picks: { [gameId]: teamId } }, { merge: true });
+}
+
 /** Record whether this entrant is in on the money, before they have a lineup. */
 export async function setWagerIn(contestId: string, uid: string, wagerIn: boolean): Promise<void> {
   await setDoc(doc(db, CONTESTS, contestId, STANDINGS, uid), { wagerIn }, { merge: true });

@@ -3740,3 +3740,18 @@ input::-webkit-date-and-time-value {
   gap: 10px;
   margin-bottom: 12px;
 }
+
+/* Share link landing: the install steps sit under a quiet divider. */
+.gate__divider {
+  margin: 18px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.gate__note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}

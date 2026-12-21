@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  type Platform,
   canOfferInstall,
   offerInstall,
   onInstallChange,
@@ -30,6 +31,7 @@ export function InstallGate() {
   // A share link carries the contest code; keep it so it survives installing.
   const code = new URLSearchParams(window.location.search).get('j');
   const { identity, ready } = useSession();
+  /** The contest a share link pointed at, once it is on their list; 'missing' if the link is dead. */
   const [invited, setInvited] = useState<string | null>(null);
 
   // Signed in with a share link: put this name on the contest's invite list.
@@ -38,16 +40,24 @@ export function InstallGate() {
     let cancelled = false;
     void (async () => {
       const contest = await findContestByJoinCode(code).catch(() => null);
-      if (!contest || cancelled) return;
+      if (cancelled) return;
+      if (!contest) {
+        setInvited('missing');
+        return;
+      }
       const key = keyFor(identity.firstName, identity.lastName);
+      // Said at once: the saves below queue on the phone and go through on
+      // their own, so a slow connection never leaves this screen spinning.
+      setInvited(contest.name);
       if (!(contest.inviteKeys ?? []).includes(key)) {
-        await addInvites(contest.id, [
+        void addInvites(contest.id, [
           { key, firstName: identity.firstName, lastName: identity.lastName, displayName: identity.displayName },
         ]).catch(() => undefined);
       }
       // The same as joining with the code: it puts them in the contest's group.
-      await adoptContestGroup({ ...contest, inviteKeys: [...(contest.inviteKeys ?? []), key] }, key);
-      if (!cancelled) setInvited(contest.name);
+      // Nobody in the contest is told anything — that only happens once they
+      // submit a lineup.
+      void adoptContestGroup({ ...contest, inviteKeys: [...(contest.inviteKeys ?? []), key] }, key);
     })();
     return () => {
       cancelled = true;
@@ -70,7 +80,9 @@ export function InstallGate() {
             <div className="gate__url">{window.location.host + base}</div>
           </>
         ) : !identity ? (
-          <SignIn />
+          <SignIn invite={Boolean(code)} />
+        ) : code ? (
+          <InviteWaiting name={invited} os={os} />
         ) : wasJustInstalled() ? (
           <>
             <h1 className="gate__title">Installed</h1>
@@ -81,6 +93,60 @@ export function InstallGate() {
             <h1 className="gate__title">Add it to your Home Screen</h1>
             <p className="gate__lead">This app only runs from your Home Screen. It takes a few seconds.</p>
 
+            <InstallSteps os={os} />
+          </>
+        )}
+
+        {identity && os !== 'other' && !code ? (
+          <div className="gate__code">
+            <div className="gate__code-label">Signed in as {identity.displayName}</div>
+            <div className="gate__code-hint">
+              Open the app and enter the same name to pick up where you left off.
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Someone followed a share link. Most already have the app and simply opened a
+ * text, which lands in the browser: the contest is on their list now, so the
+ * one thing to say is "open the app". Installing is the fallback.
+ */
+function InviteWaiting({ name, os }: { name: string | null; os: Platform }) {
+  if (name === 'missing') {
+    return (
+      <>
+        <h1 className="gate__title">That link has expired</h1>
+        <p className="gate__lead">The contest was deleted or the code is wrong. Ask whoever sent it for a new link.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className="gate__title">{name ? `${name} is waiting for you` : 'Adding the contest to your list…'}</h1>
+      {name ? (
+        <>
+          <p className="gate__lead">
+            It's in your <strong>Upcoming</strong> contests. Open <strong>Jaren's Fantasy Contests</strong> from your
+            Home Screen to build your lineup.
+          </p>
+          <div className="gate__divider">Don't have the app yet?</div>
+          <InstallSteps os={os} />
+          <p className="gate__note">Sign in with the same name in the app and the contest will be there.</p>
+        </>
+      ) : (
+        <p className="gate__lead">One moment.</p>
+      )}
+    </>
+  );
+}
+
+function InstallSteps({ os }: { os: Platform }) {
+  return (
+    <>
             {os === 'android' && canOfferInstall() ? (
               <button type="button" className="btn btn--primary btn--block gate__install" onClick={() => void offerInstall()}>
                 Install app
@@ -112,26 +178,12 @@ export function InstallGate() {
                 )}
               </ol>
             )}
-          </>
-        )}
-
-        {identity && os !== 'other' ? (
-          <div className="gate__code">
-            <div className="gate__code-label">Signed in as {identity.displayName}</div>
-            <div className="gate__code-hint">
-              {invited
-                ? `You're invited to ${invited}. Open the app, enter the same name, and it'll be waiting.`
-                : 'Open the app and enter the same name to pick up where you left off.'}
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </div>
+    </>
   );
 }
 
 /** Name first, so everything this link was for can be tied to them. */
-function SignIn() {
+function SignIn({ invite }: { invite: boolean }) {
   const { saveName } = useSession();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -145,7 +197,11 @@ function SignIn() {
       }}
     >
       <h1 className="gate__title">Sign in</h1>
-      <p className="gate__lead">Enter your first and last name. Use the same name in the app.</p>
+      <p className="gate__lead">
+        {invite
+          ? "Enter your first and last name to get your invite. If you already have the app, use the same name you use there."
+          : 'Enter your first and last name. Use the same name in the app.'}
+      </p>
       <input
         className="input"
         placeholder="First name"

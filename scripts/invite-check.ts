@@ -220,11 +220,11 @@ void (async () => {
   check('someone outside the bet owes nothing', outstanding(debtsFor(contests, 'u1', 'morgan-wingerd')) === 0);
 
   const said = Object.fromEntries(resultMessages('Sunday', finish, money).map((m) => [m.to, m.body]));
-  check('the contest winner is told they won', said['morgan-wingerd']?.startsWith('You won with 150.2 points!'), said['morgan-wingerd']);
-  check('the pot winner is told who owes them', /take the pot: 2 people owe you \$5 each/.test(said['jacob-white'] ?? ''), said['jacob-white']);
-  check('a loser is told who they owe', /You owe Jacob White \$5\./.test(said['jaren-eells'] ?? ''), said['jaren-eells']);
-  check('a for-fun player is not told about money', !/owe/.test(said['morgan-wingerd'] ?? ''));
-  check('everyone hears who won', said['linn-points']?.startsWith('Morgan Wingerd won with 150.2 points.'));
+  check('the contest winner is told they won, and that the pot went on', said['morgan-wingerd'] === "You won with 150.2! You weren't in, so the pot goes to Jacob W.", said['morgan-wingerd']);
+  check('the pot winner is told who owes them', said['jacob-white'] === "Morgan W. won but wasn't in. You take the pot: 2 owe you $5.", said['jacob-white']);
+  check('a loser is told who they owe', said['jaren-eells'] === "Morgan W. won but wasn't in. You owe Jacob W. $5.", said['jaren-eells']);
+  check('a for-fun player is not told they owe', !/owe/.test(said['morgan-wingerd'] ?? ''));
+  check('everyone hears who won', said['linn-points']?.startsWith('Morgan W. won'), said['linn-points']);
   // The leader was playing for fun: the pot goes to the next one in on the money.
   {
     const rows = [
@@ -236,10 +236,22 @@ void (async () => {
     const s2 = settle(rows, (uid) => uid !== 'u-m' && uid !== 'u-l', 5)!;
     check('the pot skips a winner playing for fun', s2.winner.name === 'Jacob White' && s2.owing.map((p) => p.name).join() === 'Jaren Eells');
     const told = Object.fromEntries(resultMessages('X', rows, s2).map((m) => [m.to, m.body]));
-    check('the for-fun winner is told the pot went on', /You were playing for fun, so the pot goes to Jacob White/.test(told['morgan-wingerd'] ?? ''), told['morgan-wingerd']);
-    check('the pot winner is told why it is theirs', /Morgan Wingerd was playing for fun, so you're the top finisher in on the money and take the pot: 1 person owes you \$5/.test(told['jacob-white'] ?? ''), told['jacob-white']);
-    check('whoever owes is told who and why', /was playing for fun, so the pot goes to Jacob White\. You owe Jacob White \$5\./.test(told['jaren-eells'] ?? ''), told['jaren-eells']);
-    check('someone not betting hears where the pot went', /was playing for fun, so the pot went to Jacob White\./.test(told['linn-points'] ?? ''), told['linn-points']);
+    check('the for-fun winner is told the pot went on', told['morgan-wingerd'] === "You won with 150.2! You weren't in, so the pot goes to Jacob W.", told['morgan-wingerd']);
+    check('the pot winner is told it is theirs', told['jacob-white'] === "Morgan W. won but wasn't in. You take the pot: 1 owes you $5.", told['jacob-white']);
+    check('whoever owes is told who', told['jaren-eells'] === "Morgan W. won but wasn't in. You owe Jacob W. $5.", told['jaren-eells']);
+    check('someone not betting hears where the pot went', told['linn-points'] === "Morgan W. won but wasn't in. Pot goes to Jacob W.", told['linn-points']);
+  }
+  {
+    const rows = [
+      { uid: 'u-j', displayName: 'Jacob White', rank: 1, total: 140 },
+      { uid: 'u-r', displayName: 'Jaren Eells', rank: 2, total: 120 },
+      { uid: 'u-l', displayName: 'Linn Points', rank: 3, total: 100 },
+    ];
+    const s3 = settle(rows, (uid) => uid !== 'u-l', 5)!;
+    const told = Object.fromEntries(resultMessages('X', rows, s3).map((m) => [m.to, m.body]));
+    check('a winner in on the money: short and clear', told['jacob-white'] === 'You won with 140.0! You take the pot: 1 owes you $5.', told['jacob-white']);
+    check('a loser in on the money: short and clear', told['jaren-eells'] === 'Jacob W. won with 140.0. You owe Jacob W. $5.', told['jaren-eells']);
+    check('someone playing for fun: just who won', told['linn-points'] === 'Jacob W. won with 140.0.', told['linn-points']);
   }
   check('no money, no money line', !resultMessages('X', finish, null).some((m) => /owe|pot/.test(m.body)));
 

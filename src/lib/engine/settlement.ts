@@ -131,38 +131,38 @@ export function resultMessages(
 ): ResultMessage[] {
   const leader = rows[0];
   if (!leader) return [];
-  const points = (total: number) => `${total.toFixed(1)} points`;
+  // "Linn P.": short, and still clear when two people share a first name.
+  const first = (name: string) => {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return parts.length < 2 ? name.trim() : `${parts[0]} ${parts[parts.length - 1][0]}.`;
+  };
+  const pts = leader.total.toFixed(1);
   const out: ResultMessage[] = [];
   for (const row of rows) {
     const key = displayKey(row.displayName);
     if (!key) continue;
-    const parts: string[] = [];
-    parts.push(row.uid === leader.uid ? `You won with ${points(row.total)}!` : `${leader.displayName} won with ${points(leader.total)}.`);
+    const isLeader = row.uid === leader.uid;
+    let body = isLeader ? `You won with ${pts}!` : `${first(leader.displayName)} won with ${pts}.`;
     if (settlement) {
-      // The winner was playing for fun: the pot goes to the best finisher who
-      // was in on the money, and everyone is told why.
-      const leaderSatOut = settlement.winner.uid !== leader.uid;
+      // The winner was playing for fun: the pot goes to the best finisher in
+      // on the money, and the message says so in a few words.
+      const satOut = settlement.winner.uid !== leader.uid;
+      const potTo = first(settlement.winner.name);
+      // "…goes to Jacob W." — the initial's period ends the sentence too.
+      const stop = (name: string) => (name.endsWith('.') ? name : `${name}.`);
+      const amount = formatWager(settlement.amount);
       const n = settlement.owing.length;
-      const owes = `${n} ${n === 1 ? 'person owes' : 'people owe'} you ${formatWager(settlement.amount)}${n === 1 ? '' : ' each'}. Check them off in Bank as they pay.`;
-      if (leaderSatOut && row.uid === leader.uid) {
-        parts.push(`You were playing for fun, so the pot goes to ${settlement.winner.name}, the top finisher in on the money.`);
-      } else if (settlement.winner.key === key) {
-        parts.push(
-          leaderSatOut
-            ? `${leader.displayName} was playing for fun, so you're the top finisher in on the money and take the pot: ${owes}`
-            : `${row.uid === leader.uid ? 'The' : 'You took the'} pot: ${owes}`,
-        );
+      if (satOut && isLeader) body = `You won with ${pts}! You weren't in, so the pot goes to ${stop(potTo)}`;
+      else if (satOut) body = `${first(leader.displayName)} won but wasn't in.`;
+      if (settlement.winner.key === key) {
+        body += ` You take the pot: ${n} ${n === 1 ? 'owes' : 'owe'} you ${amount}.`;
       } else if (settlement.owing.some((party) => party.key === key)) {
-        parts.push(
-          leaderSatOut
-            ? `${leader.displayName} was playing for fun, so the pot goes to ${settlement.winner.name}. You owe ${settlement.winner.name} ${formatWager(settlement.amount)}.`
-            : `You owe ${settlement.winner.name} ${formatWager(settlement.amount)}.`,
-        );
-      } else if (leaderSatOut) {
-        parts.push(`${leader.displayName} was playing for fun, so the pot went to ${settlement.winner.name}.`);
+        body += ` You owe ${potTo} ${amount}.`;
+      } else if (satOut && !isLeader) {
+        body += ` Pot goes to ${stop(potTo)}`;
       }
     }
-    out.push({ to: key, title: `${contestName} is final`, body: parts.join(' ') });
+    out.push({ to: key, title: `${contestName} is final`, body });
   }
   return out;
 }

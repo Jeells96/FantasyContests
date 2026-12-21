@@ -17,6 +17,10 @@ import { recipientsFor } from '../../src/lib/push/policy';
 import { inboxDocId, planInbox, type InboxItem } from '../../src/lib/push/inboxPlan';
 import { DELETE, getDoc, listDocs, patchDoc, PreconditionFailed, queryRange, type Change } from './firestore';
 import { fetchSpreads } from '../../src/lib/providers/odds';
+import { runSyncRound } from '../../src/lib/engine/syncRound';
+import { finishContest } from '../../src/lib/engine/finalize';
+import { allGamesFinal, deriveStatus } from '../../src/lib/engine/contestState';
+import { getContest } from '../../src/lib/db';
 import { keysForUids, linesMessage, newlyLined } from '../../src/lib/push/lines';
 import type { ContestGame } from '../../src/types';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
@@ -269,6 +273,44 @@ async function pullLines(): Promise<number> {
   return announced;
 }
 
+/**
+ * Keep live contests scoring, and finish them, with nobody's app open.
+ *
+ * The app runs a round every 25 seconds while someone has a contest up; this
+ * runs the same round once a minute regardless, so scores keep moving and the
+ * result — with its winner and money notifications — goes out when the last
+ * game ends, not when someone next opens the app. Rounds are claimed on the
+ * contest itself, so the worker and any open app never both do one.
+ */
+async function scoreLive(): Promise<{ scored: number; finished: number }> {
+  const now = Date.now();
+  const rows = await queryRange(
+    'contests',
+    'lastGameStart',
+    new Date(now - 18 * 3_600_000).toISOString(),
+    new Date(now + 21 * 86_400_000).toISOString(),
+  );
+  let scored = 0;
+  let finished = 0;
+  for (const row of rows) {
+    const data = row.data as Record<string, unknown>;
+    if (data.finalizedAt || data.announcedAt) continue;
+    if (Date.parse(String(data.lockTime ?? '')) > now) continue; // not started
+    try {
+      if (await runSyncRound(row.id)) scored += 1;
+      // Games all final but no result recorded (a round that died midway):
+      // finish it now rather than wait for someone to open it.
+      const fresh = await getContest(row.id);
+      if (fresh && !fresh.announcedAt && !fresh.finalizedAt && allGamesFinal(fresh) && deriveStatus(fresh) === 'complete') {
+        if (await finishContest(fresh)) finished += 1;
+      }
+    } catch {
+      // One contest's trouble never stops the others.
+    }
+  }
+  return { scored, finished };
+}
+
 const cors = {
   'Access-Control-Allow-Origin': ORIGIN,
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
@@ -298,6 +340,7 @@ export default {
       remind()
         .catch(() => 0)
         .then(() => pullLines().catch(() => 0))
+        .then(() => scoreLive().catch(() => null))
         .then(() => flush(env)),
     );
   },

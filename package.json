@@ -24,7 +24,7 @@
     "check:sw": "esbuild scripts/sw-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/sw-check.cjs && node scripts/.build/sw-check.cjs",
     "check:invites": "esbuild scripts/invite-check.ts --bundle --platform=node --format=cjs --target=node20 --log-level=error --outfile=scripts/.build/invite-check.cjs && node scripts/.build/invite-check.cjs",
     "check:layout": "node scripts/layout-check.cjs",
-    "worker:build": "esbuild worker/src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --main-fields=module,main --outfile=worker/dist/worker.js --log-level=warning",
+    "worker:build": "esbuild worker/src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --main-fields=module,main --conditions=worker,browser --alias:firebase/firestore=./worker/src/firestore-shim.ts --outfile=worker/dist/worker.js --log-level=warning",
     "worker:deploy": "npm run worker:build && sh worker/deploy.sh"
   },
   "dependencies": {

@@ -4,13 +4,13 @@ import type { ContestPlayer } from '../types';
 /** Ignore rounding noise. */
 const MIN_DELTA = 0.05;
 /** How long a "+4.6" stays up: a quick flash, not a standing label. */
-const SHOW_MS = 4_000;
+const SHOW_MS = 20_000;
 
 /**
  * Tracks the points each player just gained or lost, so every view can show a
  * green "+4.6" — or a red "-2.0" — on whoever it belongs to.
  *
- * The badges belong to the latest play and last a few seconds: they flash up
+ * The badges belong to the latest play and last 20 seconds: they flash up
  * when the points land and clear on their own, so a lineup at rest shows just
  * its totals. Several players can be lit at once if they scored on the same
  * play. The first

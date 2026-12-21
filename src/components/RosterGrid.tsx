@@ -90,7 +90,6 @@ export function RosterGrid({
                           '—'
                         )}
                       </span>
-                      {line.player?.gameDay ? <span className="rg-day">{line.player.gameDay}</span> : null}
                       <span className={`rg-pts rg-pts--${phase}`}>
                         {phase === 'pre' && line.player ? (
                           <span className="rg-proj" title="Projected — this game has not started">
@@ -116,6 +115,8 @@ export function RosterGrid({
                         <span className="rg-own">
                           {ownership.byPlayer.get(line.player.id) ?? 0}/{ownership.teams} teams
                         </span>
+                        {/* Under the score, at the end of the price line. */}
+                        {line.player.gameDay ? <span className="rg-day">{line.player.gameDay}</span> : null}
                       </span>
                     ) : null}
                   </div>

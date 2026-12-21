@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { JoinCode } from '../components/JoinCode';
+import { JoinCode, ShareLink } from '../components/JoinCode';
 import { adoptContestGroup } from '../lib/catchUp';
 import { OwnerControls } from '../components/OwnerControls';
 import { GamePicks } from '../components/GamePicks';
@@ -945,6 +945,13 @@ export function ContestPage() {
 
         {tab === 'board' ? (
           <>
+            {/* Before it starts, anyone in it can bring someone else in. */}
+            {status === 'open' && (contest.members.includes(uid) || myEntry || contest.ownerId === uid) ? (
+              <div className="board-share">
+                <span className="tiny muted">Invite anyone before it starts</span>
+                <ShareLink contest={contest} />
+              </div>
+            ) : null}
             {status === 'complete' ? (
               <WagerSettlement
                 contest={contest}

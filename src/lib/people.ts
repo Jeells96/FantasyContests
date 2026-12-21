@@ -173,7 +173,7 @@ export async function rememberPerson(
         [OWNER_KEY],
         {
           title: 'New player',
-          body: `${firstName.trim()} ${lastName.trim()} just joined. Add them to a group so they can get invites.`,
+          body: `${firstName.trim()} ${lastName.trim()} signed in for the first time. Add them to a group so they can get invites.`,
           url: 'admin',
           tag: `new-player-${key}`,
         },

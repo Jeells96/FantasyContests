@@ -3731,3 +3731,12 @@ input::-webkit-date-and-time-value {
   vertical-align: middle;
   cursor: default;
 }
+
+/* Leaderboard: the same Share link button as the Info tab. */
+.board-share {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}

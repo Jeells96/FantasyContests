@@ -13,7 +13,12 @@ export function inviteLink(contest: Contest): string {
  * Share hands over a link that joins the contest on open, so nobody has to type
  * the code; the digits stay on screen for anyone being told them out loud.
  */
-export function JoinCode({ contest, compact = false }: { contest: Contest; compact?: boolean }) {
+/**
+ * The Share link button: the phone's share sheet with a link that joins the
+ * contest on open, or the link copied where there is no share sheet. The same
+ * button on the Info tab and the leaderboard.
+ */
+export function ShareLink({ contest, className = '' }: { contest: Contest; className?: string }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -40,20 +45,33 @@ export function JoinCode({ contest, compact = false }: { contest: Contest; compa
   }
 
   return (
+    <button
+      type="button"
+      className={`btn btn--sm btn--ghost joincode__copy ${className}`.trim()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void share();
+      }}
+    >
+      {copied ? 'Link copied ✓' : 'Share link'}
+    </button>
+  );
+}
+
+/**
+ * The contest's six digits and a way to pass them on.
+ *
+ * Share hands over a link that joins the contest on open, so nobody has to type
+ * the code; the digits stay on screen for anyone being told them out loud.
+ */
+export function JoinCode({ contest, compact = false }: { contest: Contest; compact?: boolean }) {
+  if (!contest.joinCode) return null;
+  return (
     <div className={`joincode${compact ? ' joincode--inline' : ''}`}>
       <span className="joincode__label">Code</span>
       <span className={`joincode__digits${compact ? '' : ' joincode__digits--lg'}`}>{contest.joinCode}</span>
-      <button
-        type="button"
-        className="btn btn--sm btn--ghost joincode__copy"
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          void share();
-        }}
-      >
-        {copied ? 'Link copied ✓' : 'Share link'}
-      </button>
+      <ShareLink contest={contest} />
     </div>
   );
 }

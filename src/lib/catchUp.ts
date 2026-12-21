@@ -129,7 +129,8 @@ export async function adoptContestGroup(contest: Contest, myKey: string): Promis
       [OWNER_KEY],
       {
         title: 'Added to a group',
-        body: `${me.displayName} joined ${contest.name} and was added to ${names}.`,
+        // Not "joined": opening an invite is not entering. Entering is a lineup.
+        body: `${me.displayName} was added to ${names} from an invite to ${contest.name}.`,
         url: 'admin',
         tag: `joined-${myKey}`,
       },

@@ -11,7 +11,8 @@ import { BankPage } from './pages/BankPage';
 import { InvitePage } from './pages/InvitePage';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { startFresh } from './lib/push/inbox';
 import { AdminPage } from './pages/AdminPage';
 import { ContestBuilderPage } from './pages/ContestBuilderPage';
 import { ContestLivePage } from './pages/ContestLivePage';
@@ -53,7 +54,15 @@ function InstalledApp() {
   const inAdmin = location.pathname.startsWith('/admin');
   const topLevel = TOP_LEVEL.has(location.pathname);
   const base = import.meta.env.BASE_URL || '/';
-  const { unread } = useInbox(personKey);
+  const inbox = useInbox(personKey);
+  const { unread } = inbox;
+  // First time this person is in the app: no backlog of stale notifications.
+  const freshStarted = useRef(false);
+  useEffect(() => {
+    if (!personKey || !ready || inbox.started !== false || freshStarted.current) return;
+    freshStarted.current = true;
+    void startFresh(personKey, inbox.raw ?? {}, inbox.lastReadAt).catch(() => undefined);
+  }, [personKey, ready, inbox.started, inbox.raw, inbox.lastReadAt]);
   // Money still open either way: a green dot on Profile, kept off the app icon.
   const { open: bankOpen } = useBank(uid, personKey);
 

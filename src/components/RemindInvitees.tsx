@@ -33,6 +33,8 @@ export function RemindInvitees({ contest, standings }: { contest: Contest; stand
   const [people, setPeople] = useState<Record<string, Person> | null>(null);
   const [sent, setSent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  /** People unchecked: everyone starts checked. */
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -62,17 +64,20 @@ export function RemindInvitees({ contest, standings }: { contest: Contest; stand
   const lastSent = contest.nudgedAt ? Date.parse(contest.nudgedAt) : NaN;
   const ago = Number.isFinite(lastSent) ? Math.round((Date.now() - lastSent) / 60_000) : null;
 
+  const chosen = waiting.filter((invite) => !skipped.has(invite.key));
+
   async function remind() {
+    if (chosen.length === 0) return;
     setBusy(true);
     try {
       const msLeft = Date.parse(contest.lockTime) - Date.now();
       await notifyPeople(
-        waiting.map((invite) => invite.key),
+        chosen.map((invite) => invite.key),
         { ...nudgeMessage(contest.name, msLeft), url: `invite/${contest.id}`, tag: `nudge-${contest.id}` },
         { kind: 'invite', from: personKey },
       );
       await patchContest(contest.id, { nudgedAt: new Date().toISOString() }).catch(() => undefined);
-      setSent(waiting.length);
+      setSent(chosen.length);
     } finally {
       setBusy(false);
     }
@@ -84,11 +89,54 @@ export function RemindInvitees({ contest, standings }: { contest: Contest; stand
         <h2 style={{ fontSize: 15 }}>Haven't joined yet</h2>
         <span className="tiny faint">{waiting.length}</span>
       </div>
-      <p className="tiny muted" style={{ margin: '0 0 10px' }}>
-        {waiting.map((invite) => invite.displayName).join(', ')}
-      </p>
-      <button type="button" className="btn btn--block" disabled={busy || sent !== null} onClick={() => void remind()}>
-        {sent !== null ? `Reminder sent to ${sent} ✓` : busy ? 'Sending…' : `Remind ${waiting.length === 1 ? 'them' : `all ${waiting.length}`}`}
+      <div className="invitepick" style={{ marginTop: 0 }}>
+        {waiting.length > 1 ? (
+          <div className="invitepick__bulk">
+            <button type="button" className="linkbtn" onClick={() => setSkipped(new Set())}>
+              Select all
+            </button>
+            <button
+              type="button"
+              className="linkbtn"
+              onClick={() => setSkipped(new Set(waiting.map((invite) => invite.key)))}
+            >
+              Clear all
+            </button>
+          </div>
+        ) : null}
+        {waiting.map((invite) => (
+          <label className="invitepick__row" key={invite.key}>
+            <input
+              type="checkbox"
+              checked={!skipped.has(invite.key)}
+              disabled={sent !== null}
+              onChange={(event) =>
+                setSkipped((current) => {
+                  const next = new Set(current);
+                  if (event.target.checked) next.delete(invite.key);
+                  else next.add(invite.key);
+                  return next;
+                })
+              }
+            />
+            <span className="invitepick__name">{invite.displayName}</span>
+          </label>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="btn btn--block"
+        style={{ marginTop: 10 }}
+        disabled={busy || sent !== null || chosen.length === 0}
+        onClick={() => void remind()}
+      >
+        {sent !== null
+          ? `Reminder sent to ${sent} ✓`
+          : busy
+            ? 'Sending…'
+            : chosen.length === 0
+              ? 'Choose who to remind'
+              : `Remind ${chosen.length} ${chosen.length === 1 ? 'person' : 'people'}`}
       </button>
       {ago !== null && sent === null ? (
         <p className="tiny faint" style={{ margin: '8px 0 0' }}>

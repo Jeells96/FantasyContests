@@ -3,14 +3,17 @@ import type { ContestPlayer } from '../types';
 
 /** Ignore rounding noise. */
 const MIN_DELTA = 0.05;
+/** How long a "+4.6" stays up: a quick flash, not a standing label. */
+const SHOW_MS = 4_000;
 
 /**
  * Tracks the points each player just gained or lost, so every view can show a
  * green "+4.6" — or a red "-2.0" — on whoever it belongs to.
  *
- * The badges belong to the latest play: when the next one lands they are
- * replaced wholesale, so several players can be lit at once if they scored on
- * the same play, and nobody keeps a badge from two plays ago. The first
+ * The badges belong to the latest play and last a few seconds: they flash up
+ * when the points land and clear on their own, so a lineup at rest shows just
+ * its totals. Several players can be lit at once if they scored on the same
+ * play. The first
  * snapshot after a page load is adopted silently, since opening mid-game should
  * not light up everyone who has scored all afternoon.
  */
@@ -46,10 +49,16 @@ export function usePointDeltas(players: ContestPlayer[], enabled: boolean): Map<
     if (!before || before.size === 0 || !enabled) return;
 
     const changes = pointChanges(before, next);
-    // Nothing moved: the last play's badges stay up until something does.
     if (changes.size === 0) return;
     setRecorded(changes);
   }, [players, enabled]);
+
+  // Clear them a few seconds later, unless a newer play has replaced them.
+  useEffect(() => {
+    if (recorded.size === 0) return;
+    const timer = window.setTimeout(() => setRecorded(new Map()), SHOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [recorded]);
 
   return useMemo(() => recorded, [recorded]);
 }

@@ -139,13 +139,27 @@ export function resultMessages(
     const parts: string[] = [];
     parts.push(row.uid === leader.uid ? `You won with ${points(row.total)}!` : `${leader.displayName} won with ${points(leader.total)}.`);
     if (settlement) {
-      if (settlement.winner.key === key) {
-        const n = settlement.owing.length;
+      // The winner was playing for fun: the pot goes to the best finisher who
+      // was in on the money, and everyone is told why.
+      const leaderSatOut = settlement.winner.uid !== leader.uid;
+      const n = settlement.owing.length;
+      const owes = `${n} ${n === 1 ? 'person owes' : 'people owe'} you ${formatWager(settlement.amount)}${n === 1 ? '' : ' each'}. Check them off in Bank as they pay.`;
+      if (leaderSatOut && row.uid === leader.uid) {
+        parts.push(`You were playing for fun, so the pot goes to ${settlement.winner.name}, the top finisher in on the money.`);
+      } else if (settlement.winner.key === key) {
         parts.push(
-          `${row.uid === leader.uid ? 'The' : 'You took the'} pot: ${n} ${n === 1 ? 'person owes' : 'people owe'} you ${formatWager(settlement.amount)}${n === 1 ? '' : ' each'}. Check them off in Bank as they pay.`,
+          leaderSatOut
+            ? `${leader.displayName} was playing for fun, so you're the top finisher in on the money and take the pot: ${owes}`
+            : `${row.uid === leader.uid ? 'The' : 'You took the'} pot: ${owes}`,
         );
       } else if (settlement.owing.some((party) => party.key === key)) {
-        parts.push(`You owe ${settlement.winner.name} ${formatWager(settlement.amount)}.`);
+        parts.push(
+          leaderSatOut
+            ? `${leader.displayName} was playing for fun, so the pot goes to ${settlement.winner.name}. You owe ${settlement.winner.name} ${formatWager(settlement.amount)}.`
+            : `You owe ${settlement.winner.name} ${formatWager(settlement.amount)}.`,
+        );
+      } else if (leaderSatOut) {
+        parts.push(`${leader.displayName} was playing for fun, so the pot went to ${settlement.winner.name}.`);
       }
     }
     out.push({ to: key, title: `${contestName} is final`, body: parts.join(' ') });

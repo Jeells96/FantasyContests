@@ -44,7 +44,7 @@ export async function finishContest(contest: Contest, players?: ContestPlayer[])
     for (const message of resultMessages(contest.name, rows, settlement)) {
       await notifyPeople(
         [message.to],
-        { title: message.title, body: message.body, url: `contest/${contest.id}`, tag: `result-${contest.id}` },
+        { title: message.title, body: message.body, url: `contest/${contest.id}?go=board`, tag: `result-${contest.id}` },
         { kind: 'result' },
       );
     }

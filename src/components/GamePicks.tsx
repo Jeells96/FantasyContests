@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useSession } from '../state/SessionContext';
+import { OWNER_KEY } from '../lib/owner';
 import type { ContestGame } from '../types';
 import { formatGameTime } from '../lib/engine/contestState';
 import { PullLineButton } from './PullLineButton';
@@ -34,6 +37,9 @@ export function GamePicks({
   /** Set while picks can still be made, which allows pulling a missing line. */
   contestId?: string;
 }) {
+  const { personKey } = useSession();
+  const isOwner = personKey === OWNER_KEY;
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
   const anySpread = games.some(hasSpread);
 
   return (
@@ -61,11 +67,15 @@ export function GamePicks({
       {games.map((game) => {
         const pick = picks[game.id];
         const withLine = hasSpread(game);
+        const openNote = noteOpen === game.id;
         return (
           <div key={game.id} className="card card--tight">
             <div className="row row--between tiny faint" style={{ marginBottom: 6 }}>
               <span>{formatGameTime(game.startTime)}</span>
-              <span>{game.state === 'pre' ? game.sport.toUpperCase() : game.statusDetail}</span>
+              <span>
+                {!withLine ? <span className="nolines">no line yet · </span> : null}
+                {game.state === 'pre' ? game.sport.toUpperCase() : game.statusDetail}
+              </span>
             </div>
 
             {withLine ? (
@@ -73,14 +83,26 @@ export function GamePicks({
                 {favoriteText(game)}
                 {game.spread?.source ? <span className="faint"> · line at contest creation</span> : null}
               </div>
-            ) : (
-              <div className="banner banner--warn" style={{ marginBottom: 8 }}>
-                <strong>No line yet.</strong> This game has not been given a spread, so there is nothing to
-                pick against. Finish the rest of your lineup — the pick opens here the moment the line posts,
-                and your contest will tell you to come back.
-                {contestId ? <PullLineButton contestId={contestId} /> : null}
+            ) : isOwner ? (
+              // Jaren only, folded away: the explanation and the manual pull.
+              <div style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className="linkbtn nolines__toggle"
+                  aria-expanded={openNote}
+                  onClick={() => setNoteOpen(openNote ? null : game.id)}
+                >
+                  {openNote ? '▾' : '▸'} Line options
+                </button>
+                {openNote ? (
+                  <div className="banner banner--warn" style={{ marginTop: 6 }}>
+                    <strong>No line yet.</strong> This game has not been given a spread, so there is nothing to
+                    pick against. The pick opens here the moment the line posts, and entrants are notified.
+                    {contestId ? <PullLineButton contestId={contestId} /> : null}
+                  </div>
+                ) : null}
               </div>
-            )}
+            ) : null}
 
             <div className="pick-grid">
               {(['away', 'home'] as const).map((side) => {

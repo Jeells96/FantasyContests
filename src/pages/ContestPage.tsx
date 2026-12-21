@@ -93,6 +93,12 @@ export function ContestPage() {
   const picksRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useSearchParams();
   const location = useLocation();
+  /**
+   * Where a notification pointed: "picks" (a line just posted) or "board"
+   * (results, a new lineup). Read once on arrival; it wins over the page's own
+   * choice of tab.
+   */
+  const goRef = useRef<string | null>(query.get('go'));
 
   /*
    * Adopt the saved entry once, then let local edits stand.
@@ -124,7 +130,47 @@ export function ContestPage() {
       setTab('board');
     }
     setHydrated(true);
+    applyGo();
   }, [myEntry, hydrated, lineup.length, picks]);
+
+  /** Land where the notification was pointing, then forget it. */
+  function applyGo() {
+    const go = goRef.current;
+    if (!go) return;
+    goRef.current = null;
+    const next = new URLSearchParams(query);
+    next.delete('go');
+    setQuery(next, { replace: true });
+    if (go === 'board') {
+      setTab('board');
+      return;
+    }
+    if (go === 'picks') {
+      setTab('lineup');
+      if (!locked) setEntryStep('picks');
+      // After the roster locks, open picks live in their own panel.
+      window.setTimeout(() => picksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
+    }
+  }
+
+  // Already on this contest when a notification points somewhere in it.
+  useEffect(() => {
+    const go = query.get('go');
+    if (!go || !contest || (!hydrated && myEntry)) return;
+    goRef.current = go;
+    applyGo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  // No saved entry to adopt: once the contest has loaded, go there anyway.
+  useEffect(() => {
+    if (!contest || data.loading || !goRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (!myEntry) applyGo();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contest?.id, data.loading, myEntry]);
 
   useEffect(() => {
     if (locked) setTab((current) => (current === 'lineup' ? 'board' : current));
@@ -866,15 +912,10 @@ export function ContestPage() {
                     </div>
                     {/* A line that has not posted is not a reason to be stuck. */}
                     {awaitingLine.length > 0 ? (
-                      <div className="banner banner--warn" style={{ marginBottom: 10 }}>
-                        <strong>
-                          {awaitingLine.length} {awaitingLine.length === 1 ? 'game has' : 'games have'} no line
-                          yet.
-                        </strong>{' '}
-                        Submit without {awaitingLine.length === 1 ? 'it' : 'them'} — you will be asked to call{' '}
-                        {awaitingLine.length === 1 ? 'it' : 'them'} here once the line posts, any time before
-                        the first game starts.
-                      </div>
+                      <p className="tiny faint" style={{ margin: '0 0 10px' }}>
+                        {awaitingLine.length === 1 ? '1 game has' : `${awaitingLine.length} games have`} no line yet —
+                        you'll get a notification to pick once it posts.
+                      </p>
                     ) : null}
                     <GamePicks
                       games={contest.games}

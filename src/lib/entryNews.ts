@@ -26,7 +26,7 @@ export async function announceEntry(contest: Contest, myUid: string, myKey: stri
       {
         title: contest.name,
         body: `${myName} submitted a lineup. ${count} ${count === 1 ? 'entry' : 'entries'} so far.`,
-        url: `contest/${contest.id}`,
+        url: `contest/${contest.id}?go=board`,
         tag: `entry-${contest.id}`,
       },
       { kind: 'entry', from: myKey },

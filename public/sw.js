@@ -59,10 +59,12 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const url = new URL(target, self.registration.scope).href;
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      // Reuse a window that is already open rather than piling up copies.
+      // Reuse a window that is already open rather than piling up copies. The
+      // app moves itself there: a Home Screen app on an iPhone does not reliably
+      // follow a navigation pushed from here, but it always gets the message.
       for (const client of windows) {
         if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
-          await client.navigate(url).catch(() => undefined);
+          client.postMessage({ type: 'open', url });
           return client.focus();
         }
       }

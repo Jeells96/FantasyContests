@@ -88,6 +88,24 @@ function InstalledApp() {
     };
   }, [unread]);
 
+  // A tapped notification, with the app already open: go where it points.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type !== 'open' || !data.url) return;
+      try {
+        const target = new URL(data.url, window.location.href);
+        const root = base.endsWith('/') ? base : `${base}/`;
+        const path = target.pathname.startsWith(root) ? `/${target.pathname.slice(root.length)}` : target.pathname;
+        navigate(`${path}${target.search}`);
+      } catch {
+        // A malformed link: stay where they are.
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [navigate, base]);
+
   // A link opened in the browser before installing: go where it was going.
   useEffect(() => {
     if (!ready) return;

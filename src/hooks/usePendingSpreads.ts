@@ -48,7 +48,7 @@ async function announceLines(contest: Contest, games: ContestGame[]): Promise<vo
     if (to.length === 0) return;
     await notifyPeople(
       to,
-      { ...linesMessage(contest.name, games), url: `contest/${contest.id}`, tag: `lines-${contest.id}` },
+      { ...linesMessage(contest.name, games), url: `contest/${contest.id}?go=picks`, tag: `lines-${contest.id}` },
       { kind: 'lines' },
     );
   } catch {

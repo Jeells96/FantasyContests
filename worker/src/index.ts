@@ -263,7 +263,7 @@ async function pullLines(): Promise<number> {
       to,
       kind: 'lines',
       ...linesMessage(String(data.name ?? 'Your contest'), added),
-      url: `contest/${row.id}`,
+      url: `contest/${row.id}?go=picks`,
       tag: `lines-${row.id}`,
       createdAt: new Date(now).toISOString(),
     };

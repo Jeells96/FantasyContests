@@ -180,7 +180,8 @@ void (async () => {
     });
     check('the notification is dismissed', closed);
     check('an app already open is reused, not duplicated', worker.opened.length === 0);
-    check('and it is taken to the contest', worker.navigated[0]?.includes('/contest/abc123') === true, worker.navigated[0]);
+    const told = worker.posted.find((m) => (m as { type?: string }).type === 'open') as { url?: string } | undefined;
+    check('and it is told to go to the contest', told?.url?.includes('/contest/abc123') === true, JSON.stringify(worker.posted));
     check('the window is brought forward', worker.state().focused);
   }
 
@@ -201,7 +202,7 @@ void (async () => {
     await worker.fire('notificationclick', {
       notification: { close: () => undefined, data: { url: 'https://jeells96.github.io/FantasyContests/contest/xyz' } },
     });
-    check('an unrelated tab is not hijacked', worker.navigated.length === 0 && worker.opened.length === 1);
+    check('an unrelated tab is not hijacked', worker.navigated.length === 0 && worker.posted.length === 0 && worker.opened.length === 1);
   }
 
   /* ------------------------------------------------------------ lifecycle -- */

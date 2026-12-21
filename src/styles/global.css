@@ -3787,3 +3787,13 @@ input::-webkit-date-and-time-value {
   font-weight: 800;
   cursor: pointer;
 }
+
+/* A game without a line: a quiet note, and Jaren's folded-away options. */
+.nolines {
+  text-transform: none;
+  color: var(--text-faint);
+}
+.nolines__toggle {
+  font-size: 12px;
+  color: var(--text-faint);
+}

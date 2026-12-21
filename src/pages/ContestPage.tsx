@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { JoinCode, ShareLink } from '../components/JoinCode';
+import { RemindInvitees } from '../components/RemindInvitees';
 import { adoptContestGroup } from '../lib/catchUp';
 import { OwnerControls } from '../components/OwnerControls';
 import { GamePicks } from '../components/GamePicks';
@@ -1037,7 +1038,7 @@ export function ContestPage() {
           />
         ) : null}
 
-        {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid || isAdmin} /> : null}
+        {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid || isAdmin} standings={standings} /> : null}
       </div>
 
       {tab === 'lineup' && !locked ? (
@@ -1206,7 +1207,15 @@ function LockedLineup({
   );
 }
 
-function ContestInfo({ contest, isOwner }: { contest: import('../types').Contest; isOwner: boolean }) {
+function ContestInfo({
+  contest,
+  isOwner,
+  standings,
+}: {
+  contest: import('../types').Contest;
+  isOwner: boolean;
+  standings: import('../types').Standing[];
+}) {
   return (
     <div className="stack">
       {/* Sharing and managing live here rather than on the contest list, so the
@@ -1222,6 +1231,8 @@ function ContestInfo({ contest, isOwner }: { contest: import('../types').Contest
           </div>
         ) : null}
       </div>
+
+      {isOwner ? <RemindInvitees contest={contest} standings={standings} /> : null}
 
       <div className="card">
         <div className="section-title">

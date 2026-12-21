@@ -7,6 +7,7 @@ import { inviteAllowed, recipientsFor } from '../src/lib/push/policy';
 import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, type Pool } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
+import { nudgeMessage, timeLeft } from '../src/components/RemindInvitees';
 import { athleteOf, splitMultiGame } from '../src/lib/engine/athlete';
 import { gameDay, keysForUids, linesMessage, newlyLined } from '../src/lib/push/lines';
 import { reminderDue, reminderMessage, reminderTargets } from '../src/lib/push/reminders';
@@ -378,6 +379,10 @@ void (async () => {
     check('stats still find the person', split.every((p) => p.name !== 'Deni' || athleteOf(p) === 'deni'));
     check('someone in one game is untouched', split.find((p) => p.name === 'Tatum')?.id === 'tatum' && !(split.find((p) => p.name === 'Tatum') as { athleteId?: string } | undefined)?.athleteId);
   }
+
+  // ---- the creator's "you haven't joined" reminder ----
+  check('time left reads naturally', timeLeft(27 * 3600_000) === '1 day 3 hours' && timeLeft(5 * 3600_000) === '5 hours' && timeLeft(40 * 60_000) === '40 minutes' && timeLeft(48 * 3600_000) === '2 days', [timeLeft(27 * 3600_000), timeLeft(5 * 3600_000), timeLeft(40 * 60_000), timeLeft(48 * 3600_000)].join(' | '));
+  check('the reminder says what it should', nudgeMessage('Blazer Games', 27 * 3600_000).body === "Looks like you haven't joined Blazer Games yet. You still have 1 day 3 hours until it starts!");
 
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {

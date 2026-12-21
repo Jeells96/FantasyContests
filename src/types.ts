@@ -392,6 +392,8 @@ export interface Contest {
   wagerForgiven?: boolean;
   /** When the 30-minute "you haven't submitted" reminder went out. */
   reminderSentAt?: string | null;
+  /** When the creator last reminded invitees who had not joined. */
+  nudgedAt?: string | null;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */

@@ -109,3 +109,14 @@ export function takePendingPath(): string | null {
     return null;
   }
 }
+
+/**
+ * Safari's major version on an iPhone (26 on iOS 26), or 0 when unknown.
+ *
+ * iOS 26 froze the system version in the browser's ID at 18, but the Safari
+ * version still moves, and that is what decides where the Share button is.
+ */
+export function safariVersion(): number {
+  const match = /Version\/(\d+)/.exec(navigator.userAgent);
+  return match ? Number(match[1]) : 0;
+}

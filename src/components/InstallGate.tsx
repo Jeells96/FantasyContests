@@ -6,6 +6,7 @@ import {
   onInstallChange,
   platform,
   rememberPendingPath,
+  safariVersion,
   wasJustInstalled,
 } from '../lib/install';
 import { addInvites, findContestByJoinCode } from '../lib/db';
@@ -153,7 +154,25 @@ function InstallSteps({ os }: { os: Platform }) {
               </button>
             ) : (
               <ol className="gate__steps">
-                {os === 'ios' ? (
+                {os === 'ios' && safariVersion() >= 26 ? (
+                  <>
+                    {/* iOS 26 tucks Share behind the menu button by the address. */}
+                    <li>
+                      Tap the <strong>☰</strong> or <strong>•••</strong> button next to the web address.
+                    </li>
+                    <li>
+                      Tap <strong>Share</strong> <ShareIcon />.
+                    </li>
+                    <li>
+                      Scroll down and tap <strong>Add to Home Screen</strong> (tap <strong>View More</strong> if you
+                      don't see it).
+                    </li>
+                    <li>
+                      Leave <strong>Open as Web App</strong> on, tap <strong>Add</strong>, then open the app from your
+                      Home Screen.
+                    </li>
+                  </>
+                ) : os === 'ios' ? (
                   <>
                     <li>
                       Tap <strong>Share</strong> <ShareIcon /> at the bottom of Safari.

@@ -19,6 +19,7 @@ import { DELETE, getDoc, listDocs, patchDoc, PreconditionFailed, queryRange, typ
 import { fetchSpreads } from '../../src/lib/providers/odds';
 import { keysForUids, linesMessage, newlyLined } from '../../src/lib/push/lines';
 import type { ContestGame } from '../../src/types';
+import { checkOuts } from './outs';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -33,7 +34,7 @@ const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 interface OutboxItem {
   to: string[];
-  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry' | 'lines';
+  kind?: 'invite' | 'admin' | 'test' | 'result' | 'payment' | 'reminder' | 'entry' | 'lines' | 'sub';
   from?: string;
   title: string;
   body: string;
@@ -269,6 +270,9 @@ async function pullLines(): Promise<number> {
   return announced;
 }
 
+/** The five-minute schedule that checks for ruled-out players. */
+const OUTS_CRON = '*/5 * * * *';
+
 const cors = {
   'Access-Control-Allow-Origin': ORIGIN,
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
@@ -292,7 +296,16 @@ export default {
     return new Response('ok', { headers: cors });
   },
 
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }): Promise<void> {
+  async scheduled(
+    event: { cron?: string },
+    env: Env,
+    ctx: { waitUntil: (p: Promise<unknown>) => void },
+  ): Promise<void> {
+    // Its own five-minute job, with its own allowance of outside calls.
+    if (event.cron === OUTS_CRON) {
+      ctx.waitUntil(checkOuts().catch(() => null));
+      return;
+    }
     // Reminders first, so the flush right after sends them.
     ctx.waitUntil(
       remind()
@@ -301,4 +314,5 @@ export default {
         .then(() => flush(env)),
     );
   },
+
 };

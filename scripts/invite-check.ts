@@ -7,6 +7,8 @@ import { inviteAllowed, recipientsFor } from '../src/lib/push/policy';
 import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, type Pool } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
+import { applySubs, inSubWindow, isRuledOut, swapCandidates, swapsOpen } from '../src/lib/engine/substitution';
+import { gameForListing, outMessage, outNoticesDue, rosterOf, athleteFromRef } from '../src/lib/push/outs';
 import { nudgeMessage, timeLeft } from '../src/components/RemindInvitees';
 import { athleteOf, splitMultiGame } from '../src/lib/engine/athlete';
 import { gameDay, keysForUids, linesMessage, newlyLined } from '../src/lib/push/lines';
@@ -383,6 +385,53 @@ void (async () => {
   // ---- the creator's "you haven't joined" reminder ----
   check('time left reads naturally', timeLeft(27 * 3600_000) === '1 day 3 hours' && timeLeft(5 * 3600_000) === '5 hours' && timeLeft(40 * 60_000) === '40 minutes' && timeLeft(48 * 3600_000) === '2 days', [timeLeft(27 * 3600_000), timeLeft(5 * 3600_000), timeLeft(40 * 60_000), timeLeft(48 * 3600_000)].join(' | '));
   check('the reminder says what it should', nudgeMessage('Blazer Games', 27 * 3600_000).body === "Looks like you haven't joined Blazer Games yet. You still have 1 day 3 hours until it starts!");
+
+  // ---- swapping a ruled-out player ----
+  {
+    const now = Date.parse('2026-12-24T00:00:00Z');
+    const hrs = (h: number) => new Date(now + h * 3600_000).toISOString();
+    const game = (id: string, startH: number, home: string, away: string, state = 'pre') =>
+      ({ id, sport: 'nba', startTime: hrs(startH), state, home: { id: home, abbreviation: home }, away: { id: away, abbreviation: away }, shortName: id }) as never;
+    const games = [game('g1', -1, 'BKN', 'POR', 'in'), game('g2', 1.5, 'BOS', 'POR'), game('g3', 3, 'LAL', 'DEN')];
+    const p = (id: string, gameId: string, salary: number, pos = 'G', proj = 10) =>
+      ({ id, sport: 'nba', gameId, salary, positions: [pos], position: pos, name: id, teamAbbr: 'X', opponentAbbr: 'Y', isHome: true, projection: { raw: proj, normalized: proj } }) as never;
+    const pool = [p('morant', 'g2', 5600), p('cheap', 'g2', 4000, 'G', 20), p('pricey', 'g2', 7000), p('later', 'g3', 5000, 'G', 30), p('started', 'g1', 3000), p('big', 'g3', 3000, 'C')];
+    const byId = new Map(pool.map((x: { id: string }) => [x.id, x])) as never;
+    const slots = [{ id: 's1', label: 'G', positions: ['G'] }, { id: 's2', label: 'G', positions: ['G'] }] as never;
+    const lineup = [{ slotId: 's1', playerId: 'morant', captain: true }, { slotId: 's2', playerId: 'cheap' }];
+    const outs = { morant: { status: 'Out', name: 'Ja Morant', gameId: 'g2', at: hrs(-0.5) } };
+    const ctx = { outs, players: byId, games, slots };
+    const swap = (inId: string, atH = 0) => applySubs(lineup, { s1: { out: 'morant', in: inId, at: hrs(atH) } }, ctx);
+
+    check('a ruled-out player can be swapped for someone cheaper', swap('later').lineup[0].playerId === 'later' && swap('later').replaced.get('s1') === 'morant');
+    check('the captain flag stays with the slot', swap('later').lineup[0].captain === true);
+    check('no extra money: a pricier replacement is refused', swap('pricey').lineup[0].playerId === 'morant');
+    check('someone already in the lineup cannot come in', swap('cheap').lineup[0].playerId === 'morant');
+    check('a replacement whose game started is refused', swap('started').lineup[0].playerId === 'morant');
+    check('a replacement must fit the slot', swap('big').lineup[0].playerId === 'morant');
+    check('a swap made after the out player\'s game started is refused', swap('later', 2).lineup[0].playerId === 'morant');
+    check('a player not ruled out cannot be swapped', applySubs(lineup, { s1: { out: 'morant', in: 'later', at: hrs(0) } }, { ...ctx, outs: {} }).lineup[0].playerId === 'morant');
+    check('the swap is offered while his game is still to come', swapsOpen(lineup, { outs, players: byId, games, now }).map((l) => l.playerId).join() === 'morant');
+    const options = swapCandidates(pool[0], (slots as unknown as never[])[0], { players: pool, games, taken: new Set(['morant', 'cheap']), outs, now }).map((x: { id: string }) => x.id);
+    check('replacement options: affordable, eligible, not started, best first', options.join() === 'later', options.join());
+    check('the swap window is the two hours before the game', inSubWindow(game('w', 1.9, 'A', 'B'), now) && !inSubWindow(game('w', 2.1, 'A', 'B'), now) && !inSubWindow(game('w', -0.1, 'A', 'B', 'in'), now));
+    check('Out and suspensions open a swap; questionable does not', isRuledOut('Out') && isRuledOut('Suspension') && !isRuledOut('Questionable') && !isRuledOut('Day-To-Day'));
+
+    // finding outs and telling people
+    check('the athlete id comes out of an ESPN injury reference', athleteFromRef('http://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/seasons/2027/athletes/4279888/injuries/545217?lang=en') === '4279888');
+    const multi = [game('m1', 1, 'BKN', 'POR'), game('m2', 30, 'BOS', 'POR')];
+    check('a bare listing is for his team\'s first game', gameForListing('4279888', 'POR', 'nba', multi as never) === 'm1');
+    check('a listing with a game in its id is for that game', gameForListing('4279888-gm2', 'POR', 'nba', multi as never) === 'm2');
+    const r = rosterOf([{ playerId: 'morant' }, { playerId: 'cheap' }], { s1: { out: 'cheap', in: 'later', at: hrs(0) } }, { morant: { salary: 5600 } });
+    check('a roster counts swaps already made', [...r.pids].sort().join() === 'later,morant' && r.salary.morant === 5600);
+    const rosters = new Map([['u-a', r], ['u-b', rosterOf([{ playerId: 'later' }], undefined, {})]]);
+    const due = outNoticesDue(rosters, outs, games as never, {}, now);
+    check('only people holding the out player are told', due.length === 1 && due[0].uid === 'u-a' && due[0].salary === 5600);
+    check('nobody is told twice', outNoticesDue(rosters, outs, games as never, { 'u-a|morant': 'x' }, now).length === 0);
+    check('nobody is told once his game has started', outNoticesDue(rosters, outs, games as never, {}, now + 2 * 3600_000).length === 0);
+    const msg = outMessage('Blazer Games', outs.morant, 5600);
+    check('the message says who, where, and how much', msg.title === 'Ja Morant is out' && msg.body === 'Pick a replacement in Blazer Games before his game starts — up to $5,600.', msg.body);
+  }
 
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {

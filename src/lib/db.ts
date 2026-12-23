@@ -250,6 +250,19 @@ export async function saveEntryPick(contestId: string, uid: string, gameId: stri
   await setDoc(doc(db, CONTESTS, contestId, ENTRIES, uid), { picks: { [gameId]: teamId } }, { merge: true });
 }
 
+/**
+ * Swap a ruled-out player after lock. Kept on the public standing, since the
+ * entry itself is frozen at lock; the leaderboard checks it follows the rules.
+ */
+export async function saveSubstitution(
+  contestId: string,
+  uid: string,
+  slotId: string,
+  sub: import('./engine/substitution').Substitution,
+): Promise<void> {
+  await setDoc(doc(db, CONTESTS, contestId, STANDINGS, uid), { subs: { [slotId]: sub } }, { merge: true });
+}
+
 /** Record whether this entrant is in on the money, before they have a lineup. */
 export async function setWagerIn(contestId: string, uid: string, wagerIn: boolean): Promise<void> {
   await setDoc(doc(db, CONTESTS, contestId, STANDINGS, uid), { wagerIn }, { merge: true });

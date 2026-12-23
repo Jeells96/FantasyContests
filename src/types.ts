@@ -394,6 +394,8 @@ export interface Contest {
   reminderSentAt?: string | null;
   /** When the creator last reminded invitees who had not joined. */
   nudgedAt?: string | null;
+  /** Rostered players ruled out shortly before their game, by player id. */
+  outs?: Record<string, import('./lib/engine/substitution').OutPlayer>;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */
@@ -450,6 +452,12 @@ export interface Standing {
    * lock a pick stays on the entry, where nobody else can read it.
    */
   picks?: Record<string, string>;
+  /**
+   * Swaps for players ruled out, by roster slot. Written here rather than on
+   * the entry for the same reason as late picks: the entry is frozen at lock.
+   * The leaderboard only honours a swap that follows the rules.
+   */
+  subs?: Record<string, import('./lib/engine/substitution').Substitution>;
 }
 
 export interface LeaderboardPlayerLine {
@@ -461,6 +469,10 @@ export interface LeaderboardPlayerLine {
   isCaptain: boolean;
   /** Salary actually charged, including the captain premium. */
   salary: number;
+  /** Set when this player came in for someone ruled out: who they replaced. */
+  replaced?: ContestPlayer | null;
+  /** This player has been ruled out and not swapped. */
+  out?: boolean;
 }
 
 export interface LeaderboardRow {

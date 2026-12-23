@@ -79,6 +79,12 @@ export function RosterGrid({
                       {/* Outside the name, so a long name truncates around the
                           badge rather than the badge surviving alone. */}
                       {line.isCaptain ? <span className="rg-cpt">C</span> : null}
+                      {line.out ? <span className="rg-flag rg-flag--out">OUT</span> : null}
+                      {line.replaced ? (
+                        <span className="rg-flag" title={`Swapped in for ${line.replaced.name}, who was ruled out`}>
+                          SUB
+                        </span>
+                      ) : null}
                       <span className="rg-player">
                         {line.player ? (
                           <PlayerName

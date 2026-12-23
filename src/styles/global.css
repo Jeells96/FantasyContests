@@ -3797,3 +3797,73 @@ input::-webkit-date-and-time-value {
   font-size: 12px;
   color: var(--text-faint);
 }
+
+/* A ruled-out player to swap, at the top of the contest page. */
+.swapcard {
+  border: 1px solid rgba(var(--bad-rgb), 0.45);
+}
+.swapcard__item + .swapcard__item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.swapcard__out,
+.rg-flag {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: rgba(var(--brand-rgb), 0.12);
+  color: var(--text-dim);
+  vertical-align: middle;
+}
+.swapcard__out,
+.rg-flag--out {
+  background: rgba(var(--bad-rgb), 0.16);
+  color: var(--bad);
+}
+.rg-flag {
+  flex: none;
+  margin-right: 3px;
+  font-size: 8px;
+}
+.swapcard__list {
+  margin-top: 10px;
+  max-height: 340px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line-soft);
+}
+.swapcard__pick {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.swapcard__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.swapcard__who strong,
+.swapcard__who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swapcard__nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}

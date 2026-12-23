@@ -1,3 +1,4 @@
+import { applySubs } from './substitution';
 import type {
   Contest,
   ContestPlayer,
@@ -44,6 +45,8 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
   // Picks made after lock live on the public standing, because the entry is
   // frozen by then. A late pick is the one that counts for its game.
   const latePicksByUid = new Map(standings.map((s) => [s.uid, s.picks ?? {}]));
+  // Swaps for players ruled out, also kept on the standing for the same reason.
+  const subsByUid = new Map(standings.map((s) => [s.uid, s.subs]));
   /*
    * A pick is nobody else's business until its game starts.
    *
@@ -74,7 +77,14 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
     let salaryUsed = entry?.salaryUsed ?? 0;
 
     if (entry) {
-      const validation = validateLineup(entry.lineup, players, contest.rosterSlots, contest.salaryCapInfo.cap, {
+      // The lineup that counts: the entry with any valid swaps applied.
+      const { lineup: counted, replaced } = applySubs(entry.lineup, subsByUid.get(uid), {
+        outs: contest.outs,
+        players,
+        games: contest.games,
+        slots: contest.rosterSlots,
+      });
+      const validation = validateLineup(counted, players, contest.rosterSlots, contest.salaryCapInfo.cap, {
         enabled: hasCaptain,
         multiplier,
       });
@@ -83,7 +93,7 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
 
       const built: LeaderboardPlayerLine[] = [];
       for (const slot of contest.rosterSlots) {
-        const selection = entry.lineup.find((line) => line.slotId === slot.id);
+        const selection = counted.find((line) => line.slotId === slot.id);
         const player = selection ? players.get(selection.playerId) ?? null : null;
         const isCaptain = hasCaptain && Boolean(selection?.captain);
         const raw = player?.rawPoints ?? 0;
@@ -98,6 +108,8 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
           normalizedPoints: normalized,
           isCaptain,
           salary: player ? effectiveSalary(player.salary, isCaptain, multiplier) : 0,
+          ...(replaced.has(slot.id) ? { replaced: players.get(replaced.get(slot.id)!) ?? null } : {}),
+          ...(player && !replaced.has(slot.id) && contest.outs?.[player.id] ? { out: true } : {}),
         });
       }
       // The captain leads the roster wherever it is shown.

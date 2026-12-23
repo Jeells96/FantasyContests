@@ -25,7 +25,9 @@ import { ScoreStrip } from '../components/ScoreStrip';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { usePendingSpreads } from '../hooks/usePendingSpreads';
 import { useCopyableLineups, type CopyableLineup } from '../hooks/useCopyableLineups';
-import { joinContest, saveEntry, saveEntryPick } from '../lib/db';
+import { joinContest, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
+import { SwapCard } from '../components/SwapCard';
+import { applySubs, swapsOpen } from '../lib/engine/substitution';
 import { formatCountdown, formatDateTime, formatGameTime } from '../lib/engine/contestState';
 import { buildLeaderboard } from '../lib/engine/leaderboard';
 import { formatMoney, validateEntry } from '../lib/engine/lineup';
@@ -142,8 +144,10 @@ export function ContestPage() {
     const next = new URLSearchParams(query);
     next.delete('go');
     setQuery(next, { replace: true });
-    if (go === 'board') {
+    if (go === 'board' || go === 'swap') {
+      // The swap card sits at the top of every tab; the leaderboard is home.
       setTab('board');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (go === 'picks') {
@@ -269,6 +273,28 @@ export function ContestPage() {
   }, [steps, entryStep]);
 
   const myStanding = useMemo(() => standings.find((row) => row.uid === uid), [standings, uid]);
+  // Your lineup as it counts now (swaps applied), and any ruled-out player in it
+  // who can still be swapped. Re-read with the clock so a swap closes on time.
+  const countedLineup = useMemo(
+    () =>
+      contest && myEntry
+        ? applySubs(myEntry.lineup, myStanding?.subs, {
+            outs: contest.outs,
+            players: playersById,
+            games: contest.games,
+            slots: contest.rosterSlots,
+          }).lineup
+        : [],
+    [contest, myEntry, myStanding?.subs, playersById],
+  );
+  const openSwaps = useMemo(
+    () =>
+      contest && myEntry
+        ? swapsOpen(countedLineup, { outs: contest.outs, players: playersById, games: contest.games, now: Date.now() })
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contest, myEntry, countedLineup, playersById, clock],
+  );
   // Their recorded answer wins over anything typed in this tab.
   useEffect(() => {
     if (myStanding?.wagerIn !== undefined) setWagerIn(myStanding.wagerIn);
@@ -621,6 +647,40 @@ export function ContestPage() {
     go();
   }
 
+  /**
+   * Swap a ruled-out player. Before lock the entry is still editable, so the
+   * lineup itself changes; after lock the swap goes on the standing.
+   */
+  async function swapOut(slotId: string, outId: string, inId: string): Promise<void> {
+    if (!contest || !myEntry || !identity) return;
+    const incoming = playersById.get(inId);
+    try {
+      if (!locked) {
+        const next = myEntry.lineup.map((line) => (line.slotId === slotId ? { ...line, playerId: inId } : line));
+        const checked = validateEntry(contest, next, myEntry.picks ?? {}, playersById);
+        await saveEntry({
+          contestId: contest.id,
+          uid,
+          displayName: identity.displayName,
+          lineup: next,
+          picks: myEntry.picks ?? {},
+          salaryUsed: checked.salaryUsed,
+          ...(contest.wager ? { wagerIn: myStanding?.wagerIn === true } : {}),
+          teamName: myEntry.teamName || undefined,
+          lockedSnapshot: Object.fromEntries(
+            next.map((line) => [line.playerId, { salary: playersById.get(line.playerId)?.salary ?? 0, slotId: line.slotId }]),
+          ),
+        });
+        setLineup(next);
+      } else {
+        await saveSubstitution(contest.id, uid, slotId, { out: outId, in: inId, at: new Date().toISOString() });
+      }
+      setToast({ tone: 'ok', text: `${incoming?.name ?? 'Your pick'} is in.` });
+    } catch {
+      setToast({ tone: 'bad', text: 'Could not make that swap. Try again.' });
+    }
+  }
+
   const untilLock = Date.parse(contest.lockTime) - Date.now();
   const myRow = leaderboard.find((row) => row.isSelf);
 
@@ -680,6 +740,18 @@ export function ContestPage() {
 
         {message ? <Banner tone={message.tone === 'ok' ? 'ok' : 'bad'}>{message.text}</Banner> : null}
         {toast ? <Toast tone={toast.tone}>{toast.text}</Toast> : null}
+
+        {/* A player of yours was ruled out: first thing on the page, any tab. */}
+        {myEntry && openSwaps.length > 0 ? (
+          <SwapCard
+            contest={contest}
+            players={players}
+            playersById={playersById}
+            lineup={countedLineup}
+            open={openSwaps}
+            onSwap={swapOut}
+          />
+        ) : null}
 
         {/*
           * Every game still to be called, whether or not its line has posted —
@@ -1034,6 +1106,7 @@ export function ContestPage() {
             locked={locked}
             selfUid={uid}
             rankByUid={new Map(leaderboard.map((row) => [row.uid, row.rank]))}
+            rows={leaderboard}
             onOpenPlayer={openPlayer}
           />
         ) : null}

@@ -1,0 +1,115 @@
+/**
+ * Finding rostered players ruled out before their game, and who to tell.
+ *
+ * Pure: the notification worker does the fetching and calls these, and the
+ * checks test them directly.
+ */
+import { inSubWindow, type OutPlayer, type Substitution } from '../engine/substitution';
+
+interface Team {
+  id: string | number;
+}
+export interface OutsGame {
+  id: string;
+  sport: string;
+  startTime: string;
+  state: string;
+  home: Team;
+  away: Team;
+}
+
+/** ESPN's injury lists, by sport. MLB players use other ids and are not covered. */
+export const INJURY_PATHS: Record<string, string> = {
+  nba: 'basketball/leagues/nba',
+  nfl: 'football/leagues/nfl',
+  ncaaf: 'football/leagues/college-football',
+};
+
+export interface Roster {
+  /** Player ids that count now: the entry, with anyone already swapped out replaced. */
+  pids: Set<string>;
+  /** What was paid for each, from the entry's snapshot at submission. */
+  salary: Record<string, number>;
+}
+
+export function rosterOf(
+  lineup: { playerId: string }[],
+  subs: Record<string, Substitution> | undefined,
+  snapshot: Record<string, { salary?: number }> | undefined,
+): Roster {
+  const pids = new Set(lineup.map((line) => String(line.playerId)));
+  for (const sub of Object.values(subs ?? {})) {
+    if (pids.has(sub.out)) {
+      pids.delete(sub.out);
+      pids.add(sub.in);
+    }
+  }
+  const salary = Object.fromEntries(Object.entries(snapshot ?? {}).map(([id, value]) => [id, Number(value?.salary ?? 0)]));
+  return { pids, salary };
+}
+
+/** "4683021-g401910175" → the person and the game; a bare id has no game of its own. */
+export function splitPlayerId(pid: string): { athlete: string; gameId?: string } {
+  const match = /^(.+)-g(.+)$/.exec(pid);
+  return match ? { athlete: match[1], gameId: match[2] } : { athlete: pid };
+}
+
+/** The athlete id inside an ESPN injury reference URL. */
+export function athleteFromRef(ref: string): string | null {
+  return /\/athletes\/(\d+)\/injuries\//.exec(ref)?.[1] ?? null;
+}
+
+/** Games whose swap window is open now, in sports with an injury list. */
+export function windowGames(games: OutsGame[], now: number): OutsGame[] {
+  return games.filter((game) => INJURY_PATHS[game.sport] && inSubWindow(game as never, now));
+}
+
+/**
+ * Which contest game a rostered player's listing is for. A player in several
+ * games has the game in his id; otherwise his listing is for his team's first
+ * game in the contest (that is how the pool names them).
+ */
+export function gameForListing(pid: string, teamId: string, sport: string, games: OutsGame[]): string | undefined {
+  const { gameId } = splitPlayerId(pid);
+  if (gameId) return gameId;
+  return games
+    .filter((game) => game.sport === sport && (String(game.home.id) === teamId || String(game.away.id) === teamId))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))[0]?.id;
+}
+
+export interface OutNotice {
+  uid: string;
+  pid: string;
+  out: OutPlayer;
+  salary?: number;
+}
+
+/** Everyone holding an out player whose swap is still open, not yet told. */
+export function outNoticesDue(
+  rosters: Map<string, Roster>,
+  outs: Record<string, OutPlayer>,
+  games: OutsGame[],
+  told: Record<string, unknown>,
+  now: number,
+): OutNotice[] {
+  const due: OutNotice[] = [];
+  for (const [uid, roster] of rosters) {
+    for (const pid of roster.pids) {
+      const out = outs[pid];
+      if (!out) continue;
+      const game = games.find((entry) => entry.id === out.gameId);
+      if (!game || !inSubWindow(game as never, now)) continue;
+      if (told[`${uid}|${pid}`]) continue;
+      due.push({ uid, pid, out, salary: roster.salary[pid] || undefined });
+    }
+  }
+  return due;
+}
+
+export function outMessage(contestName: string, out: OutPlayer, salary?: number): { title: string; body: string } {
+  const money = salary ? ` — up to $${salary.toLocaleString('en-US')}` : '';
+  return {
+    title: `${out.name ?? 'A player of yours'} is out`,
+    body: `Pick a replacement in ${contestName} before his game starts${money}.`,
+  };
+}

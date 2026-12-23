@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Contest, ContestPlayer, Entry } from '../types';
+import type { Contest, ContestPlayer, Entry, LeaderboardRow } from '../types';
 import { captainEnabled, captainMultiplier } from '../lib/engine/captain';
 import { bestPossibleLineup } from '../lib/engine/optimal';
 import { formatMoney } from '../lib/engine/lineup';
@@ -20,6 +20,7 @@ export function ScoringTab({
   locked,
   selfUid,
   rankByUid,
+  rows,
   onOpenPlayer,
 }: {
   contest: Contest;
@@ -30,6 +31,8 @@ export function ScoringTab({
   selfUid: string | null;
   /** Leaderboard position by entrant, so the leaders' badges come first. */
   rankByUid?: Map<string, number>;
+  /** The lineups that count (swaps applied); preferred over raw entries. */
+  rows?: LeaderboardRow[];
   onOpenPlayer?: (playerId: string) => void;
 }) {
   const [showBest, setShowBest] = useState(false);
@@ -41,7 +44,18 @@ export function ScoringTab({
   const owners = useMemo(() => {
     const map = new Map<string, Owner[]>();
     if (!locked) return map;
-    for (const entry of entries) {
+    // The counted lineups when there are any, so a swapped-out player is no
+    // longer shown as owned and his replacement is.
+    const lineups = rows?.some((row) => row.lines)
+      ? rows
+          .filter((row) => row.lines)
+          .map((row) => ({
+            uid: row.uid,
+            displayName: row.displayName,
+            lineup: row.lines!.filter((line) => line.player).map((line) => ({ playerId: line.player!.id, captain: line.isCaptain })),
+          }))
+      : entries;
+    for (const entry of lineups) {
       // Short enough to sit under a feed row: "Savannah T."
       const label = shortPersonName(entry.displayName);
       for (const line of entry.lineup) {
@@ -56,7 +70,7 @@ export function ScoringTab({
       }
     }
     return map;
-  }, [entries, locked, selfUid, rankByUid]);
+  }, [entries, rows, locked, selfUid, rankByUid]);
 
   // Computed on demand: it is a knapsack over the whole pool.
   const best = useMemo(

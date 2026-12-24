@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { JoinCode, ShareLink } from '../components/JoinCode';
 import { RemindInvitees } from '../components/RemindInvitees';
 import { adoptContestGroup } from '../lib/catchUp';
@@ -16,6 +16,7 @@ import { phasesByGame } from '../lib/engine/phase';
 import { SalaryBar } from '../components/SalaryBar';
 import { ScoreOverlay } from '../components/ScoreOverlay';
 import { announceEntry } from '../lib/entryNews';
+import { acknowledgeLateEntry, LateEntryWarning, lateEntryAcknowledged } from '../components/LateEntryWarning';
 import { Banner, Empty, KeyValue, Sheet, Spinner, SportPill, StatusPill, Toast } from '../components/ui';
 import { useContestData } from '../hooks/useContestData';
 import { useScoringEvents } from '../hooks/useScoringEvents';
@@ -93,6 +94,8 @@ export function ContestPage() {
     [contest, locked, clock],
   );
   const editLocked = locked && !lateOpen;
+  const [lateOk, setLateOk] = useState(false);
+  const navigate = useNavigate();
   /** Whether a player's game has begun, so he can no longer be added or dropped. */
   const startedNow = (player: ContestPlayer | undefined) =>
     Boolean(contest && player && lateOpen && playerStarted(player, contest.games));
@@ -454,6 +457,25 @@ export function ContestPage() {
     !contest.members.includes(uid)
   ) {
     return <Navigate to={`/invite/${contest.id}`} replace />;
+  }
+
+  // Coming in after the start with no entry yet: say what they are missing
+  // and ask first. Asked once per contest on this phone.
+  if (lateOpen && !myEntry && contest.ownerId !== uid && !isAdmin && !lateOk && !lateEntryAcknowledged(contest.id)) {
+    return (
+      <main className="page">
+        <h1 className="contest-title">{contest.name}</h1>
+        <LateEntryWarning
+          contest={contest}
+          backLabel="Go back"
+          onBack={() => navigate('/', { replace: true })}
+          onContinue={() => {
+            acknowledgeLateEntry(contest.id);
+            setLateOk(true);
+          }}
+        />
+      </main>
+    );
   }
 
   const usedPlayerIds = new Set(lineup.map((line) => line.playerId));

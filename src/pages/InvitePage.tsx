@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Banner, SportPill, Spinner } from '../components/ui';
 import { countEntrants, declineInvitation, joinContest, listenContest } from '../lib/db';
 import { adoptContestGroup } from '../lib/catchUp';
+import { acknowledgeLateEntry, LateEntryWarning } from '../components/LateEntryWarning';
 import { deriveStatus, formatDateTime, formatGameTime, lateEntryOpen } from '../lib/engine/contestState';
 import { formatWager } from '../lib/engine/wager';
 import { useSession } from '../state/SessionContext';
@@ -74,6 +75,8 @@ export function InvitePage() {
     // No group needed to accept. Someone not in one yet joins the contest's
     // group, as joining by code does, so future invites reach them.
     void adoptContestGroup(contest, personKey);
+    // Joining late was already asked about and agreed to here.
+    if (status !== 'open') acknowledgeLateEntry(contest.id);
     navigate(`/contest/${contest.id}`, { replace: true, state: { accepted: true } });
   };
   const decline = () => {
@@ -91,6 +94,17 @@ export function InvitePage() {
           <SportPill key={sport} sport={sport} />
         ))}
       </div>
+
+      {status !== 'open' && lateEntryOpen(contest) ? (
+        <div style={{ marginTop: 14 }}>
+          <LateEntryWarning
+            contest={contest}
+            busy={busy}
+            onContinue={accept}
+            onBack={declined ? () => navigate('/', { replace: true }) : decline}
+          />
+        </div>
+      ) : null}
 
       <div className="settings" style={{ marginTop: 14 }}>
         <div className="settings__row">
@@ -138,27 +152,25 @@ export function InvitePage() {
         </>
       ) : (
         <>
-          {status !== 'open' ? (
-            <p className="tiny muted" style={{ margin: '14px 0 0' }}>
-              This contest has started, but late entry is open: you can still join with players and picks from games
-              that haven't started.
-            </p>
-          ) : null}
-          {declined ? (
-            <p className="tiny muted" style={{ margin: '14px 0 0' }}>
-              You declined this one. You can still accept it until it locks.
-            </p>
-          ) : null}
-          <div className="invite__actions">
-            {!declined ? (
-              <button type="button" className="btn btn--lg" disabled={busy} onClick={decline}>
-                Decline
-              </button>
-            ) : null}
-            <button type="button" className="btn btn--lg btn--primary" disabled={busy} onClick={accept}>
-              Accept
-            </button>
-          </div>
+          {status !== 'open' ? null : (
+            <>
+              {declined ? (
+                <p className="tiny muted" style={{ margin: '14px 0 0' }}>
+                  You declined this one. You can still accept it until it locks.
+                </p>
+              ) : null}
+              <div className="invite__actions">
+                {!declined ? (
+                  <button type="button" className="btn btn--lg" disabled={busy} onClick={decline}>
+                    Decline
+                  </button>
+                ) : null}
+                <button type="button" className="btn btn--lg btn--primary" disabled={busy} onClick={accept}>
+                  Accept
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
     </main>

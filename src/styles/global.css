@@ -3967,3 +3967,21 @@ input::-webkit-date-and-time-value {
     font-size: 18px;
   }
 }
+
+/* ------------------------------------------------------ late entry ask -- */
+.late-warning {
+  border-color: var(--warn, #d99a1e);
+}
+.late-warning__title {
+  font-size: 18px;
+  font-weight: 800;
+}
+.late-warning__text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.late-warning .invite__actions {
+  margin-top: 4px;
+}

@@ -10,8 +10,10 @@ export interface CopyableLineup {
 
 /**
  * What makes two contests take the same lineup: the same games, so the same
- * players at the same prices; the same roster spots to put them in; the same
- * cap; and the same captain rule, since a captain changes what a lineup costs.
+ * players; the same roster spots to put them in; and the same captain rule.
+ * Not the cap: it is worked out from prices when a contest is made, so two
+ * contests made for the same games hours apart can differ by a hundred
+ * dollars. A copied lineup is checked against this contest's own prices.
  */
 export function rulesSignature(contest: Contest): string {
   const games = contest.games.map((game) => game.id).sort().join(',');
@@ -19,7 +21,7 @@ export function rulesSignature(contest: Contest): string {
     .map((slot) => `${slot.id}:${[...slot.positions].sort().join('/')}`)
     .join(',');
   const captain = contest.captain?.enabled ? `c${contest.captain.multiplier}` : 'c0';
-  return `${games}|${slots}|${contest.salaryCapInfo.cap}|${captain}`;
+  return `${games}|${slots}|${captain}`;
 }
 
 export function sameRules(a: Contest, b: Contest): boolean {

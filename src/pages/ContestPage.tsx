@@ -659,7 +659,12 @@ export function ContestPage() {
     ) {
       return;
     }
-    const inPool = source.lineup.filter((line) => playersById.has(line.playerId));
+    // Players from this contest's own pool, at its own prices; with late
+    // entries open, none whose game has already started.
+    const inPool = source.lineup.filter((line) => {
+      const player = playersById.get(line.playerId);
+      return player && !(lateOpen && startedNow(player));
+    });
     setLineup(inPool);
     // Only picks for games that still have a line are worth carrying over.
     setPicks(
@@ -669,12 +674,21 @@ export function ContestPage() {
         ),
       ),
     );
+    const spent = contest ? validateEntry(contest, inPool, {}, playersById).salaryUsed : 0;
+    const over = spent - cap;
+    const missing = source.lineup.length - inPool.length;
     setMessage({
-      tone: 'ok',
-      text:
-        inPool.length === source.lineup.length
-          ? `Copied from ${source.contest.name}. Change it however you like — it is your own entry now.`
-          : `Copied ${inPool.length} of ${source.lineup.length} players; the rest are not in this pool.`,
+      tone: over > 0 || missing > 0 ? 'bad' : 'ok',
+      text: [
+        missing === 0
+          ? `Copied from ${source.contest.name}. It is its own entry now — changing one never changes the other.`
+          : `Copied ${inPool.length} of ${source.lineup.length} players from ${source.contest.name}; the rest ${
+              lateOpen ? 'have started or are' : 'are'
+            } not in this contest.`,
+        over > 0 ? `Prices here are a little different: you are $${over.toLocaleString()} over the cap, so swap someone.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     });
   }
 
@@ -917,10 +931,10 @@ export function ContestPage() {
                 {copyable.length > 0 ? (
                   <div className="card card--tight stack" style={{ gap: 8 }}>
                     <div>
-                      <div className="eyebrow">Copy a lineup</div>
+                      <div className="eyebrow">You already made a lineup for these games</div>
                       <div className="tiny faint">
-                        Same games, same roster, same cap. Copying fills this lineup in — it stays a separate
-                        entry, so changing one never changes the other.
+                        Use your roster and picks from it here. It is saved as a separate entry, so changing one
+                        never changes the other.
                       </div>
                     </div>
                     <div className="row row--wrap" style={{ gap: 6 }}>
@@ -931,7 +945,7 @@ export function ContestPage() {
                           className="btn btn--sm"
                           onClick={() => copyLineupFrom(source)}
                         >
-                          From {source.contest.name}
+                          Use my {source.contest.name} lineup
                         </button>
                       ))}
                     </div>

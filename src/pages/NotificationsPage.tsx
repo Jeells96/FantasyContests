@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NotifyToggle } from '../components/NotifyToggle';
 import { invitablePeople, listenPeople, type Person } from '../lib/people';
 import { listenNotifyPrefs, setInvitesFrom, type NotifyPrefs } from '../lib/push/prefs';
 import { OWNER_FIRST_NAME } from '../lib/owner';
 import { useSession } from '../state/SessionContext';
 
-/** Notification settings: the switch for this device, and whose invites to allow. */
+/** Notification settings: whose invites to allow. Notifications themselves are always on. */
 export function NotificationsPage() {
-  const { identity, personKey } = useSession();
+  const { personKey } = useSession();
   const [people, setPeople] = useState<Record<string, Person> | null>(null);
   const [prefs, setPrefs] = useState<NotifyPrefs>({ muted: {} });
   const [open, setOpen] = useState(false);
@@ -28,7 +27,15 @@ export function NotificationsPage() {
       </h1>
 
       <div className="settings-label">This phone</div>
-      <div className="settings">{identity ? <NotifyToggle personKey={personKey} /> : null}</div>
+      <div className="settings">
+        {/* Required for the app, so there is no off switch here. */}
+        <div className="settings__row">
+          <span className="settings__text">
+            Notifications are on
+            <span className="settings__sub">The app needs them. Turning them off in your phone's Settings pauses the app until they're back on.</span>
+          </span>
+        </div>
+      </div>
 
       <div className="settings-label">Invites</div>
       <div className="settings">

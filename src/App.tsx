@@ -3,7 +3,7 @@ import { NameGate } from './components/NameGate';
 import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './components/Icons';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
-import { NotifyPrompt } from './components/NotifyPrompt';
+import { NotifyGate, useNotifyGate } from './components/NotifyGate';
 import { InboxPage } from './pages/InboxPage';
 import { useInbox } from './hooks/useInbox';
 import { useBank } from './hooks/useBank';
@@ -115,12 +115,19 @@ function InstalledApp() {
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
   }, [navigate, base]);
 
+  // Notifications are required: until they are on, this screen is the app.
+  const notify = useNotifyGate(personKey, Boolean(identity && ready));
   // A link opened in the browser before installing: go where it was going.
   useEffect(() => {
     if (!ready) return;
     const pending = takePendingPath();
     if (pending) navigate(pending, { replace: true });
   }, [ready, navigate]);
+
+  // The admin area stays reachable regardless, so it can never lock Jaren out.
+  if (identity && ready && !inAdmin && !['ok', 'checking'].includes(notify.state)) {
+    return <NotifyGate state={notify.state} error={notify.error} onTurnOn={notify.turnOn} onRecheck={notify.recheck} />;
+  }
 
   return (
     <div className={`app${topLevel ? ' has-tabbar' : ''}`}>
@@ -211,8 +218,6 @@ function InstalledApp() {
       {/* Name is required to play, but the settings area does not need one. */}
       {!identity && !inAdmin ? <NameGate onSave={saveName} /> : null}
 
-      {/* Once there is a name to address notifications to, offer them, once. */}
-      {identity && ready ? <NotifyPrompt personKey={personKey} /> : null}
     </div>
   );
 }

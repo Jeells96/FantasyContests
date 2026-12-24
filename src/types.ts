@@ -382,6 +382,8 @@ export interface Contest {
    * list survives the conversation it came from.
    */
   wagerPaid?: string[];
+  /** When each payer first said they had paid the winner, by uid. */
+  paidClaims?: Record<string, string>;
   /** Who won the money and who owes them, recorded once when the contest is final. */
   settlement?: import('./lib/engine/settlement').Settlement | null;
   /** Everyone in the settlement, so the Bank can find a person's contests. */

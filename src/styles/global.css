@@ -3867,3 +3867,12 @@ input::-webkit-date-and-time-value {
   align-items: flex-end;
   flex: none;
 }
+
+/* When a payer said they paid: shown to the winner (and the payer). */
+.bank-row__claim {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--good);
+}

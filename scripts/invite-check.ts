@@ -440,6 +440,19 @@ void (async () => {
     check('the message says who, where, and how much', msg.title === 'Ja Morant is out' && msg.body === 'Pick a replacement in Blazer Games before his game starts — up to $5,600.', msg.body);
   }
 
+  // ---- when a payer said they paid ----
+  {
+    const settled = {
+      id: 'c9', name: 'Paid Check', finalizedAt: '2026-12-20T00:00:00Z', lockTime: '2026-12-19T00:00:00Z',
+      settlement: { amount: 5, winner: { uid: 'u-w', name: 'Win Ner', key: 'win-ner' }, owing: [{ uid: 'u-p', name: 'Pay Er', key: 'pay-er' }, { uid: 'u-q', name: 'Quiet One', key: 'quiet-one' }] },
+      wagerPaid: [], paidClaims: { 'u-p': '2026-12-23T23:12:00Z' },
+    };
+    const winner = debtsFor([settled as never], 'u-w', 'win-ner');
+    check('the winner sees when someone said they paid', winner.owedToMe.find((d) => d.other.uid === 'u-p')?.claimedAt === '2026-12-23T23:12:00Z');
+    check('and no date for someone who has not', !winner.owedToMe.find((d) => d.other.uid === 'u-q')?.claimedAt);
+    check('the payer sees their own date', debtsFor([settled as never], 'u-p', 'pay-er').iOwe[0]?.claimedAt === '2026-12-23T23:12:00Z');
+  }
+
   console.log(`\n${pass} checks passed`);
   if (failures.length > 0) {
     console.error(`${failures.length} FAILED:`);

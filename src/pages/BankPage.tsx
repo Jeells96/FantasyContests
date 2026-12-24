@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBank } from '../hooks/useBank';
 import { askToBeCheckedOff, markPaid, remindToPay } from '../lib/bank';
-import { formatWager } from '../lib/engine/wager';
+import { formatWager, whenSaid } from '../lib/engine/wager';
 import type { Debt } from '../lib/engine/settlement';
 import { useSession } from '../state/SessionContext';
 
@@ -59,6 +59,9 @@ export function BankPage() {
                   <Link to={`/contest/${debt.contestId}`} className="settings__sub bank-row__contest">
                     {debt.contestName}
                   </Link>
+                  {debt.claimedAt && !debt.paid ? (
+                    <span className="bank-row__claim">Said they paid · {whenSaid(debt.claimedAt)}</span>
+                  ) : null}
                   {!debt.paid ? (
                     <button
                       type="button"
@@ -113,16 +116,23 @@ export function BankPage() {
                 ) : (
                   <>
                     <span className="settings__sub">Until {debt.other.name.split(' ')[0]} checks you off.</span>
+                    {debt.claimedAt ? (
+                      <span className="bank-row__claim">You said you paid · {whenSaid(debt.claimedAt)}</span>
+                    ) : null}
                     <button
                       type="button"
                       className="bank-row__action"
                       disabled={sent.has(idOf(debt))}
                       onClick={() => {
                         markSent(debt);
-                        void askToBeCheckedOff(debt, myName);
+                        void askToBeCheckedOff(debt, myName, uid);
                       }}
                     >
-                      {sent.has(idOf(debt)) ? 'Asked' : 'I paid — ask to be checked off'}
+                      {sent.has(idOf(debt))
+                        ? 'Asked'
+                        : debt.claimedAt
+                          ? 'Ask again to be checked off'
+                          : 'I paid — ask to be checked off'}
                     </button>
                   </>
                 )}
@@ -142,3 +152,4 @@ export function BankPage() {
     </main>
   );
 }
+

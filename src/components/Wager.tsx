@@ -1,6 +1,6 @@
 import type { Contest, LeaderboardRow, Standing } from '../types';
 import { settle } from '../lib/engine/settlement';
-import { formatWager } from '../lib/engine/wager';
+import { formatWager, whenSaid } from '../lib/engine/wager';
 
 /**
  * Asking whether someone is in on the money.
@@ -181,6 +181,9 @@ export function WagerSettlement({
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span className="owes__name">{row.displayName}</span>
                 {row.teamName ? <span className="tiny faint"> · {row.teamName}</span> : null}
+                {!isPaid && contest.paidClaims?.[row.uid] ? (
+                  <span className="bank-row__claim">Said they paid · {whenSaid(contest.paidClaims[row.uid])}</span>
+                ) : null}
               </span>
               <span className="owes__amount num">{formatWager(amount)}</span>
             </label>

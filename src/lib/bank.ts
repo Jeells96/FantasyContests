@@ -1,4 +1,4 @@
-import { setWagerPaid } from './db';
+import { claimPaid, setWagerPaid } from './db';
 import { formatWager } from './engine/wager';
 import type { Debt, Settlement } from './engine/settlement';
 import { notifyPeople } from './push/notify';
@@ -46,8 +46,12 @@ export async function remindToPay(debt: Debt, myName: string): Promise<void> {
   );
 }
 
-/** Someone who has paid asks the winner to tick them off. */
-export async function askToBeCheckedOff(debt: Debt, myName: string): Promise<void> {
+/**
+ * Someone who has paid asks the winner to tick them off. The first time is
+ * recorded, so the winner can see when they said so.
+ */
+export async function askToBeCheckedOff(debt: Debt, myName: string, myUid: string): Promise<void> {
+  await claimPaid(debt.contestId, myUid).catch(() => undefined);
   await notifyPeople(
     [debt.other.key],
     {

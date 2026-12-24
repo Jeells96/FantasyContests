@@ -61,6 +61,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     poolIds: Array.isArray(data.poolIds) ? data.poolIds : [],
     wager: data.wager ?? undefined,
     wagerPaid: Array.isArray(data.wagerPaid) ? data.wagerPaid : [],
+    paidClaims: (data.paidClaims as Record<string, string>) ?? {},
     settlement: data.settlement ?? null,
     settlementKeys: Array.isArray(data.settlementKeys) ? data.settlementKeys : [],
     uninvitedKeys: Array.isArray(data.uninvitedKeys) ? data.uninvitedKeys.map(String) : [],
@@ -252,6 +253,22 @@ export async function saveEntryPick(contestId: string, uid: string, gameId: stri
 }
 
 /**
+ * Note when a payer first says they have paid. Only the first time counts, so
+ * asking again never moves the date.
+ */
+export async function claimPaid(contestId: string, uid: string): Promise<string> {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, CONTESTS, contestId);
+    const snap = await tx.get(ref);
+    const existing = (snap.data()?.paidClaims ?? {})[uid] as string | undefined;
+    if (existing) return existing;
+    const now = new Date().toISOString();
+    tx.update(ref, { [`paidClaims.${uid}`]: now });
+    return now;
+  });
+}
+
+/**
  * Swap a ruled-out player after lock. Kept on the public standing, since the
  * entry itself is frozen at lock; the leaderboard checks it follows the rules.
  */
@@ -402,6 +419,7 @@ export async function duplicateContest(
     results: _results,
     // Money and announcements belong to the original contest, not the copy.
     wagerPaid: _paid,
+    paidClaims: _claims,
     settlement: _settlement,
     settlementKeys: _settlementKeys,
     announcedAt: _announced,

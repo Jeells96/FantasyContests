@@ -63,6 +63,8 @@ export interface Debt {
   /** The other person: who owes you, or who you owe. */
   other: Party;
   paid: boolean;
+  /** When the payer first said they had paid, if they have. */
+  claimedAt?: string;
   /** When the contest finished, for ordering. */
   at: string;
 }
@@ -72,6 +74,7 @@ interface SettledContest {
   name: string;
   settlement?: Settlement | null;
   wagerPaid?: string[];
+  paidClaims?: Record<string, string>;
   wagerForgiven?: boolean;
   lockTime: string;
   finalizedAt?: string | null;
@@ -94,12 +97,28 @@ export function debtsFor(
     const at = contest.finalizedAt || contest.lockTime;
     if (isMe(s.winner, uid, key)) {
       for (const other of s.owing) {
-        owedToMe.push({ contestId: contest.id, contestName: contest.name, amount: s.amount, other, paid: paid.has(other.uid), at });
+        owedToMe.push({
+          contestId: contest.id,
+          contestName: contest.name,
+          amount: s.amount,
+          other,
+          paid: paid.has(other.uid),
+          ...(contest.paidClaims?.[other.uid] ? { claimedAt: contest.paidClaims[other.uid] } : {}),
+          at,
+        });
       }
     } else {
       const me = s.owing.find((party) => isMe(party, uid, key));
       if (me) {
-        iOwe.push({ contestId: contest.id, contestName: contest.name, amount: s.amount, other: s.winner, paid: paid.has(me.uid), at });
+        iOwe.push({
+          contestId: contest.id,
+          contestName: contest.name,
+          amount: s.amount,
+          other: s.winner,
+          paid: paid.has(me.uid),
+          ...(contest.paidClaims?.[me.uid] ? { claimedAt: contest.paidClaims[me.uid] } : {}),
+          at,
+        });
       }
     }
   }

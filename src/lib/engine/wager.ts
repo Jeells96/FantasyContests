@@ -15,3 +15,10 @@ export function formatWager(amount: number): string {
 export function potFor(amount: number, bettors: number): number {
   return amount * Math.max(0, bettors - 1);
 }
+
+/** "Dec 23, 4:12 PM": when someone said they paid. */
+export function whenSaid(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}

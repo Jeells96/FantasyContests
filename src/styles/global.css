@@ -3934,30 +3934,36 @@ input::-webkit-date-and-time-value {
   text-align: left;
   font-size: 13px;
 }
+.qrprint-page {
+  display: none;
+}
 @media print {
-  body * {
-    visibility: hidden;
+  @page {
+    size: letter;
+    margin: 0.5in;
   }
-  .qrprint,
-  .qrprint * {
-    visibility: visible;
+  #root {
+    display: none !important;
   }
-  .qrprint {
-    position: absolute;
-    inset: 0;
-    border: 0;
-    padding-top: 1in;
+  .qrprint-page {
+    display: block;
+    padding-top: 0.5in;
+    color: #0d1526;
+    background: #fff;
+    text-align: center;
+    break-inside: avoid;
   }
-  .qrprint__title {
+  .qrprint-page .qrprint__title {
     font-size: 44px;
   }
-  .qrprint__sub {
-    font-size: 20px;
+  .qrprint-page .qrprint__sub {
+    font-size: 22px;
   }
-  .qrprint__code {
+  .qrprint-page .qrprint__code {
     width: 4.5in;
+    margin: 0.4in auto;
   }
-  .qrprint__steps {
+  .qrprint-page .qrprint__steps {
     font-size: 18px;
   }
 }

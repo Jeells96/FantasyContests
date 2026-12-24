@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { ensureGroupCode, groupLink } from '../lib/groupJoin';
 import type { Pool } from '../lib/people';
@@ -15,6 +16,7 @@ export function GroupQr({ pools }: { pools: Pool[] }) {
   const [error, setError] = useState<string | null>(null);
   /** The full-page sheet as an image, made ahead so the share sheet opens on the tap itself. */
   const [sheet, setSheet] = useState<File | null>(null);
+  const [linkNote, setLinkNote] = useState<string | null>(null);
   const pool = groups.find((entry) => entry.id === poolId);
 
   useEffect(() => {
@@ -64,7 +66,6 @@ export function GroupQr({ pools }: { pools: Pool[] }) {
       {error ? <p className="tiny" style={{ color: 'var(--bad)', margin: 0 }}>{error}</p> : null}
       {svg && pool ? (
         <>
-          {/* This block is all that prints. */}
           <div className="qrprint">
             <div className="qrprint__title">{SHEET_TITLE}</div>
             <div className="qrprint__sub">{SHEET_SUB}</div>
@@ -75,6 +76,20 @@ export function GroupQr({ pools }: { pools: Pool[] }) {
               <li>Add the app to your Home Screen</li>
             </ol>
           </div>
+          {/* What prints from a computer: one page, outside the app so nothing else takes up room. */}
+          {createPortal(
+            <div className="qrprint-page">
+              <div className="qrprint__title">{SHEET_TITLE}</div>
+              <div className="qrprint__sub">{SHEET_SUB}</div>
+              <div className="qrprint__code" dangerouslySetInnerHTML={{ __html: svg }} />
+              <ol className="qrprint__steps">
+                {STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>,
+            document.body,
+          )}
           <button type="button" className="btn btn--primary btn--block" disabled={!sheet} onClick={() => sheet && printSheet(sheet)}>
             {sheet ? 'Print or save' : 'Getting it ready…'}
           </button>
@@ -82,6 +97,16 @@ export function GroupQr({ pools }: { pools: Pool[] }) {
             Opens the share sheet. Pick <strong>Print</strong>, or <strong>Save Image</strong> to print it later.
             The sheet does not say which group it is.
           </p>
+          {link ? (
+            <>
+              <button type="button" className="btn btn--block" onClick={() => void shareLink(link).then(setLinkNote)}>
+                Text the link
+              </button>
+              <p className="tiny muted" style={{ margin: 0 }}>
+                {linkNote ?? 'Does the same as the QR code: whoever opens it and signs in is added to the group.'}
+              </p>
+            </>
+          ) : null}
           {link ? <div className="tiny faint" style={{ wordBreak: 'break-all' }}>{link}</div> : null}
         </>
       ) : !error ? (
@@ -141,4 +166,22 @@ function printSheet(file: File): void {
   }
   // No share sheet (a computer): print the page, which prints only the sheet.
   window.print();
+}
+
+/** Send the join link on its own, for texting instead of printing. */
+async function shareLink(link: string): Promise<string | null> {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ text: `Join me on Jaren's Fantasy Contests: ${link}` });
+      return null;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return null;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    return 'Link copied. Paste it into a text.';
+  } catch {
+    return `Copy this link: ${link}`;
+  }
 }

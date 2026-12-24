@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { deviceId } from '../lib/identity';
 import { platform } from '../lib/install';
-import { pushSupport, subscribe } from '../lib/push/notify';
+import { ensureSubscribed, pushSupport, subscribe } from '../lib/push/notify';
 
 export type NotifyState = 'checking' | 'ok' | 'ask' | 'denied' | 'unsupported' | 'error';
 
@@ -38,8 +38,9 @@ export function useNotifyGate(personKey: string, enabled: boolean) {
       setState('ask');
       return;
     }
-    // Allowed already: make sure this phone is on the list to be sent to.
-    const result = await subscribe({ personKey, deviceId: deviceId() });
+    // Allowed already: make sure this phone is on the list to be sent to,
+    // without asking again (only a tap can ask).
+    const result = await ensureSubscribed({ personKey, deviceId: deviceId() });
     if (result.ok) setState('ok');
     else {
       setError(result.reason ?? null);

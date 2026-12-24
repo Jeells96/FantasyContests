@@ -123,6 +123,48 @@ async function worker(): Promise<ServiceWorkerRegistration> {
 
 /* ------------------------------------------------------------- the store -- */
 
+/**
+ * Already allowed: make sure this phone is registered to receive, without
+ * asking anything. Used on every open, so it never calls the permission
+ * dialog (which an iPhone only answers from a tap) and never waits on the
+ * save. Retries quietly while the app is still starting up.
+ */
+export async function ensureSubscribed(person: { personKey: string; deviceId: string }): Promise<{ ok: boolean; reason?: string }> {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, reason: 'Not allowed yet.' };
+  if (!person.personKey) return { ok: false, reason: 'Enter your first and last name first.' };
+  let last = 'Could not turn notifications on.';
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const registered = await worker();
+      const subscription =
+        (await registered.pushManager.getSubscription()) ??
+        (await registered.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: fromBase64Url(VAPID_PUBLIC_KEY) as BufferSource,
+        }));
+      const raw = subscription.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+      if (raw.endpoint && raw.keys?.p256dh && raw.keys?.auth) {
+        const record: StoredSubscription = {
+          endpoint: raw.endpoint,
+          keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth },
+          deviceId: person.deviceId,
+          savedAt: new Date().toISOString(),
+        };
+        // Saved in the background: a slow connection must not hold the app.
+        void setDoc(doc(db, CONFIG, SUBS_DOC), { subs: { [person.personKey]: { [person.deviceId]: record } } }, { merge: true }).catch(
+          () => undefined,
+        );
+        return { ok: true };
+      }
+      last = 'This phone did not return a usable subscription.';
+    } catch (error) {
+      last = error instanceof Error ? error.message : last;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+  }
+  return { ok: false, reason: last };
+}
+
 /** Whether this device is currently opted in. */
 export async function isSubscribed(): Promise<boolean> {
   if (pushSupport().state !== 'ready') return false;

@@ -1,4 +1,5 @@
 // First, so Android's install offer is caught however early it arrives.
+import { settleAfterKeyboard } from './lib/keyboard';
 import './lib/install';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,6 +22,7 @@ if ('serviceWorker' in navigator) {
     .catch(() => undefined);
 }
 clearBadgeWhenSeen();
+settleAfterKeyboard();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

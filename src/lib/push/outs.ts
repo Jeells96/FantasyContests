@@ -18,12 +18,57 @@ export interface OutsGame {
   away: Team;
 }
 
-/** ESPN's injury lists, by sport. MLB players use other ids and are not covered. */
-export const INJURY_PATHS: Record<string, string> = {
-  nba: 'basketball/leagues/nba',
-  nfl: 'football/leagues/nfl',
-  ncaaf: 'football/leagues/college-football',
+/**
+ * ESPN team rosters, by sport. Each player on one carries his injury status.
+ * (ESPN's separate injury API refuses requests from the worker's network, so
+ * the roster it does serve is the source.) MLB players use other ids and are
+ * not covered.
+ */
+export const ROSTER_PATHS: Record<string, string> = {
+  nba: 'basketball/nba',
+  nfl: 'football/nfl',
+  ncaaf: 'football/college-football',
 };
+
+export function rosterUrl(sport: string, teamId: string | number): string {
+  return `https://site.api.espn.com/apis/site/v2/sports/${ROSTER_PATHS[sport]}/teams/${teamId}/roster`;
+}
+
+/**
+ * Everyone on a team roster with an injury, by athlete id. Basketball lists
+ * players directly; football groups them (offense, defense, ...).
+ */
+export function injuriesFromRoster(json: unknown): Map<string, { status: string; name?: string }> {
+  const out = new Map<string, { status: string; name?: string }>();
+  const groups = ((json as { athletes?: unknown[] } | null)?.athletes ?? []) as Record<string, unknown>[];
+  const players = groups.flatMap((entry) => (Array.isArray(entry?.items) ? (entry.items as Record<string, unknown>[]) : [entry]));
+  for (const player of players) {
+    const injuries = (player?.injuries ?? []) as { status?: string }[];
+    const status = injuries[0]?.status;
+    if (!player?.id || !status) continue;
+    out.set(String(player.id), { status: String(status), ...(player.displayName ? { name: String(player.displayName) } : {}) });
+  }
+  return out;
+}
+
+/**
+ * Which teams to look at this run: every team in an open game, least recently
+ * checked first, skipping any checked in the last few minutes.
+ */
+export function teamsToCheck(
+  open: OutsGame[],
+  checkedAt: Record<string, string> | undefined,
+  now: number,
+): { key: string; teamId: string; game: OutsGame }[] {
+  const recent = 4 * 60_000;
+  return open
+    .flatMap((game) => [game.home, game.away].map((team) => ({ key: `${game.sport}-${team.id}`, teamId: String(team.id), game })))
+    .filter((team) => {
+      const at = Date.parse(checkedAt?.[team.key] ?? '');
+      return !Number.isFinite(at) || now - at >= recent;
+    })
+    .sort((a, b) => (checkedAt?.[a.key] ?? '').localeCompare(checkedAt?.[b.key] ?? ''));
+}
 
 export interface Roster {
   /** Player ids that count now: the entry, with anyone already swapped out replaced. */
@@ -54,14 +99,9 @@ export function splitPlayerId(pid: string): { athlete: string; gameId?: string }
   return match ? { athlete: match[1], gameId: match[2] } : { athlete: pid };
 }
 
-/** The athlete id inside an ESPN injury reference URL. */
-export function athleteFromRef(ref: string): string | null {
-  return /\/athletes\/(\d+)\/injuries\//.exec(ref)?.[1] ?? null;
-}
-
 /** Games whose swap window is open now, in sports with an injury list. */
 export function windowGames(games: OutsGame[], now: number): OutsGame[] {
-  return games.filter((game) => INJURY_PATHS[game.sport] && inSubWindow(game as never, now));
+  return games.filter((game) => ROSTER_PATHS[game.sport] && inSubWindow(game as never, now));
 }
 
 /**

@@ -8,7 +8,7 @@ import { catchUpNewMember, type CatchUpDeps } from '../src/lib/catchUp';
 import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, type Pool } from '../src/lib/people';
 import type { Contest, ContestInvite } from '../src/types';
 import { applySubs, inSubWindow, isRuledOut, swapCandidates, swapsOpen } from '../src/lib/engine/substitution';
-import { gameForListing, outMessage, outNoticesDue, rosterOf, athleteFromRef } from '../src/lib/push/outs';
+import { gameForListing, injuriesFromRoster, outMessage, outNoticesDue, rosterOf, teamsToCheck } from '../src/lib/push/outs';
 import { nudgeMessage, timeLeft } from '../src/components/RemindInvitees';
 import { athleteOf, splitMultiGame } from '../src/lib/engine/athlete';
 import { gameDay, keysForUids, linesMessage, newlyLined } from '../src/lib/push/lines';
@@ -418,7 +418,14 @@ void (async () => {
     check('Out and suspensions open a swap; questionable does not', isRuledOut('Out') && isRuledOut('Suspension') && !isRuledOut('Questionable') && !isRuledOut('Day-To-Day'));
 
     // finding outs and telling people
-    check('the athlete id comes out of an ESPN injury reference', athleteFromRef('http://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/seasons/2027/athletes/4279888/injuries/545217?lang=en') === '4279888');
+    const nbaRoster = { athletes: [{ id: '4279888', displayName: 'Ja Morant', injuries: [{ status: 'Out' }] }, { id: '1', displayName: 'Healthy', injuries: [] }] };
+    const nflRoster = { athletes: [{ position: 'offense', items: [{ id: '22', displayName: 'Some Back', injuries: [{ status: 'Questionable' }] }] }] };
+    const fromNba = injuriesFromRoster(nbaRoster);
+    check('injuries are read off a basketball roster, with names', fromNba.get('4279888')?.status === 'Out' && fromNba.get('4279888')?.name === 'Ja Morant' && !fromNba.has('1'));
+    check('injuries are read off a grouped football roster', injuriesFromRoster(nflRoster).get('22')?.status === 'Questionable');
+    const openGames = [game('t1', 1, 'BKN', 'POR'), game('t2', 1.5, 'BOS', 'MIA')];
+    const order = teamsToCheck(openGames as never, { 'nba-BKN': hrs(-0.5), 'nba-POR': hrs(-0.01) }, now).map((t) => t.key);
+    check('teams are checked least-recently-first, skipping ones just checked', order.join() === 'nba-BOS,nba-MIA,nba-BKN', order.join());
     const multi = [game('m1', 1, 'BKN', 'POR'), game('m2', 30, 'BOS', 'POR')];
     check('a bare listing is for his team\'s first game', gameForListing('4279888', 'POR', 'nba', multi as never) === 'm1');
     check('a listing with a game in its id is for that game', gameForListing('4279888-gm2', 'POR', 'nba', multi as never) === 'm2');

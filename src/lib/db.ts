@@ -68,6 +68,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     wagerForgiven: data.wagerForgiven === true,
     reminderSentAt: data.reminderSentAt ?? null,
     nudgedAt: data.nudgedAt ?? null,
+    outs: (data.outs as Contest['outs']) ?? {},
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],
     sports: data.sports ?? [],
@@ -407,6 +408,7 @@ export async function duplicateContest(
     wagerForgiven: _forgiven,
     reminderSentAt: _reminded,
     nudgedAt: _nudged,
+    outs: _outs,
     lastSyncAt: _synced,
     finalizedAt: _finalized,
     ...rest

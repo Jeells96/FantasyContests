@@ -155,18 +155,18 @@ function GroupWelcome({ name, os }: { name: string | null; os: Platform }) {
   }
   return (
     <>
-      <h1 className="gate__title">{name ? `You're in ${name}` : 'Adding you to the group…'}</h1>
+      <h1 className="gate__title">{name ? "You're all set" : 'One moment…'}</h1>
       {name ? (
         <>
           <p className="gate__lead">
             Open <strong>Jaren's Fantasy Contests</strong> from your Home Screen and sign in with the same name. Your
-            group's contests will be there.
+            contests will be there.
           </p>
           <div className="gate__divider">Don't have the app yet?</div>
           <InstallSteps os={os} />
         </>
       ) : (
-        <p className="gate__lead">One moment.</p>
+        <p className="gate__lead">Getting you set up.</p>
       )}
     </>
   );

@@ -25,10 +25,10 @@ import { ScoreStrip } from '../components/ScoreStrip';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { usePendingSpreads } from '../hooks/usePendingSpreads';
 import { useCopyableLineups, type CopyableLineup } from '../hooks/useCopyableLineups';
-import { joinContest, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
+import { joinContest, patchContest, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
 import { SwapCard } from '../components/SwapCard';
 import { applySubs, swapsOpen } from '../lib/engine/substitution';
-import { formatCountdown, formatDateTime, formatGameTime } from '../lib/engine/contestState';
+import { formatCountdown, formatDateTime, formatGameTime, lateEntryOpen, playerStarted } from '../lib/engine/contestState';
 import { buildLeaderboard } from '../lib/engine/leaderboard';
 import { formatMoney, validateEntry } from '../lib/engine/lineup';
 import { hasSpread, pickOpen } from '../lib/engine/spread';
@@ -81,6 +81,21 @@ export function ContestPage() {
     const timer = window.setInterval(() => setClock((value) => value + 1), 20_000);
     return () => window.clearInterval(timer);
   }, []);
+  /**
+   * Started, but late entries are on and a game is still to come: the lineup
+   * can still change, only with players and picks from games not yet started.
+   * `editLocked` is the lock that matters for building a lineup; `locked` is
+   * still the contest having started, which drives scoring and the board.
+   */
+  const lateOpen = useMemo(
+    () => Boolean(contest && lateEntryOpen(contest)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contest, locked, clock],
+  );
+  const editLocked = locked && !lateOpen;
+  /** Whether a player's game has begun, so he can no longer be added or dropped. */
+  const startedNow = (player: ContestPlayer | undefined) =>
+    Boolean(contest && player && lateOpen && playerStarted(player, contest.games));
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 4500);
@@ -126,7 +141,7 @@ export function ContestPage() {
     const unpicked = contest?.gameWinner.enabled
       ? contest.games.filter((game) => hasSpread(game) && !(myEntry.picks ?? {})[game.id])
       : [];
-    if (unpicked.length > 0 && !locked) {
+    if (unpicked.length > 0 && !editLocked) {
       setTab('lineup');
       setEntryStep('picks');
     } else {
@@ -152,7 +167,7 @@ export function ContestPage() {
     }
     if (go === 'picks') {
       setTab('lineup');
-      if (!locked) setEntryStep('picks');
+      if (!editLocked) setEntryStep('picks');
       // After the roster locks, open picks live in their own panel.
       window.setTimeout(() => picksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
     }
@@ -178,9 +193,9 @@ export function ContestPage() {
   }, [contest?.id, data.loading, myEntry]);
 
   useEffect(() => {
-    if (locked) setTab((current) => (current === 'lineup' ? 'board' : current));
+    if (editLocked) setTab((current) => (current === 'lineup' ? 'board' : current));
     if (locked) setSortKey('points');
-  }, [locked]);
+  }, [locked, editLocked]);
 
 
   const myPlayerIds = useMemo(
@@ -192,7 +207,7 @@ export function ContestPage() {
   const liveSync = useLiveSync(contest, status === 'live');
   // Runs while anything is still to be called, which outlasts the lock.
   usePendingSpreads(contest, status !== 'complete');
-  const copyable = useCopyableLineups(contest, uid, !locked && tab === 'lineup');
+  const copyable = useCopyableLineups(contest, uid, !editLocked && tab === 'lineup');
 
   /**
    * A shared link carries the join code, so following one puts you in the
@@ -225,9 +240,9 @@ export function ContestPage() {
 
   // Once the entry is complete, name the team.
   useEffect(() => {
-    if (locked || teamName || !identity || !validation?.valid) return;
+    if (editLocked || teamName || !identity || !validation?.valid) return;
     setTeamName(generateTeamName(identity.firstName));
-  }, [locked, teamName, identity, validation?.valid]);
+  }, [editLocked, teamName, identity, validation?.valid]);
 
   const leaderboard = useMemo(() => {
     if (!contest) return [];
@@ -328,7 +343,7 @@ export function ContestPage() {
   const unpickedWithLine = unpicked.filter(hasSpread);
   const hasEntry = Boolean(myEntry);
   /** Late picking only matters once the entry itself is frozen. */
-  const latePicksOpen = locked && hasEntry && stillOpen.length > 0;
+  const latePicksOpen = editLocked && hasEntry && stillOpen.length > 0;
 
   /*
    * How many are in on the money. Counted from the public standings, with this
@@ -387,8 +402,12 @@ export function ContestPage() {
   const spendable = cap - salaryUsed + (occupantOfActiveSlot ? playersById.get(occupantOfActiveSlot.playerId)?.salary ?? 0 : 0);
 
   const rosterablePlayers = useMemo(
-    () => players.filter((player) => contest?.rosterSlots.some((slot) => isEligible(player, slot))),
-    [players, contest],
+    () =>
+      players
+        .filter((player) => contest?.rosterSlots.some((slot) => isEligible(player, slot)))
+        // Late entry: only players whose games are still to come can be added.
+        .filter((player) => !(lateOpen && contest && playerStarted(player, contest.games))),
+    [players, contest, lateOpen],
   );
 
   const visiblePlayers = useMemo(() => {
@@ -426,7 +445,7 @@ export function ContestPage() {
   // A share link (?j=) or an invite just accepted is already a yes.
   const accepted = (location.state as { accepted?: boolean } | null)?.accepted === true;
   if (
-    status === 'open' &&
+    (status === 'open' || lateOpen) &&
     !accepted &&
     !query.get('j') &&
     !myEntry &&
@@ -445,11 +464,19 @@ export function ContestPage() {
    * chosen on the roster itself.
    */
   function assignPlayer(player: ContestPlayer) {
-    if (!contest || locked) return;
+    if (!contest || editLocked) return;
     setMessage(null);
 
     if (lineup.some((line) => line.playerId === player.id)) {
+      if (startedNow(player)) {
+        setToast({ tone: 'bad', text: `${player.name}'s game has started, so he stays in your lineup.` });
+        return;
+      }
       setLineup((current) => current.filter((line) => line.playerId !== player.id));
+      return;
+    }
+    if (startedNow(player)) {
+      setToast({ tone: 'bad', text: `${player.name}'s game has started, so he can't be added now.` });
       return;
     }
 
@@ -461,6 +488,11 @@ export function ContestPage() {
           );
     if (!target) {
       setToast({ tone: 'bad', text: `No open roster spot for ${player.position}. Tap a spot to replace it.` });
+      return;
+    }
+    const sitting = lineup.find((line) => line.slotId === target.id);
+    if (sitting && startedNow(playersById.get(sitting.playerId))) {
+      setToast({ tone: 'bad', text: "That spot's player has already started, so he stays. Pick another spot." });
       return;
     }
 
@@ -490,9 +522,13 @@ export function ContestPage() {
 
   /** Promoting costs the difference between the two captains' premiums. */
   function promoteToCaptain(slotId: string, player: ContestPlayer) {
-    if (!contest || locked || !hasCaptain) return;
+    if (!contest || editLocked || !hasCaptain) return;
     const currentCaptain = lineup.find((line) => line.captain);
     const currentPlayer = currentCaptain ? playersById.get(currentCaptain.playerId) : undefined;
+    if (startedNow(player) || startedNow(currentPlayer)) {
+      setToast({ tone: 'bad', text: 'A captain whose game has started stays captain, and only an unstarted player can become one.' });
+      return;
+    }
     const released = currentPlayer ? captainPremium(currentPlayer, capMultiplier) : 0;
     const cost = captainPremium(player, capMultiplier) - released;
 
@@ -535,8 +571,12 @@ export function ContestPage() {
       setToast({ tone: 'bad', text: 'That player is still loading. Try again in a moment.' });
       return;
     }
-    if (locked) {
+    if (editLocked) {
       setToast({ tone: 'bad', text: 'The contest has locked, so the roster cannot change.' });
+      return;
+    }
+    if (line.captain && startedNow(player)) {
+      setToast({ tone: 'bad', text: `${player.name}'s game has started, so he stays captain.` });
       return;
     }
     if (line.captain) {
@@ -553,7 +593,13 @@ export function ContestPage() {
   }
 
   function removeSlot(slotId: string) {
-    setLineup((current) => current.filter((line) => line.slotId !== slotId));
+    const line = lineup.find((entry) => entry.slotId === slotId);
+    const player = line ? playersById.get(line.playerId) : undefined;
+    if (startedNow(player)) {
+      setToast({ tone: 'bad', text: `${player?.name}'s game has started, so he stays in your lineup.` });
+      return;
+    }
+    setLineup((current) => current.filter((entry) => entry.slotId !== slotId));
   }
 
   async function submit() {
@@ -655,7 +701,7 @@ export function ContestPage() {
     if (!contest || !myEntry || !identity) return;
     const incoming = playersById.get(inId);
     try {
-      if (!locked) {
+      if (!editLocked) {
         const next = myEntry.lineup.map((line) => (line.slotId === slotId ? { ...line, playerId: inId } : line));
         const checked = validateEntry(contest, next, myEntry.picks ?? {}, playersById);
         await saveEntry({
@@ -685,7 +731,7 @@ export function ContestPage() {
   const myRow = leaderboard.find((row) => row.isSelf);
 
   return (
-    <main className={`page page--wide${tab === 'lineup' && !locked ? ' page--bar' : ''}`}>
+    <main className={`page page--wide${tab === 'lineup' && !editLocked ? ' page--bar' : ''}`}>
       <ScoreOverlay events={events} teamName={teamNameFor(identity)} />
 
       <div className="stack">
@@ -700,6 +746,11 @@ export function ContestPage() {
             {rosterSummary(contest.rosterSlots)} · <span className="num">{formatMoney(cap)}</span> cap ·{' '}
             {standings.length} {standings.length === 1 ? 'entry' : 'entries'}
           </div>
+          {lateOpen ? (
+            <div className="contest-lock">
+              <strong>Late entry is open</strong> · players and picks from games not yet started
+            </div>
+          ) : null}
           {status === 'open' ? (
             <div className="contest-lock">
               Locks in <strong className="num">{formatCountdown(untilLock)}</strong> ·{' '}
@@ -724,9 +775,9 @@ export function ContestPage() {
               className={`tab${tab === key ? ' tab--active' : ''}`}
               onClick={() => setTab(key)}
             >
-              {key === 'lineup' && !locked && openPicks > 0 ? <span className="tab__dot" /> : null}
+              {key === 'lineup' && !editLocked && openPicks > 0 ? <span className="tab__dot" /> : null}
               {key === 'lineup'
-                ? locked
+                ? editLocked
                   ? 'My lineup'
                   : 'Build lineup'
                 : key === 'board'
@@ -816,7 +867,7 @@ export function ContestPage() {
         ) : null}
 
         {tab === 'lineup' ? (
-          locked ? (
+          editLocked ? (
             <LockedLineup
               contest={contest}
               playersById={playersById}
@@ -999,7 +1050,7 @@ export function ContestPage() {
                         setPicks((current) => ({ ...current, [gameId]: teamId }));
                         // Already entered: a pick saves the moment it is tapped,
                         // with no Next or Update to press.
-                        if (myEntry && !locked) {
+                        if (myEntry && !editLocked) {
                           void saveEntryPick(contest.id, uid, gameId, teamId)
                             .then(() => setToast({ tone: 'ok', text: 'Pick saved.' }))
                             .catch(() => setToast({ tone: 'bad', text: 'Could not save that pick. Try again.' }));
@@ -1013,7 +1064,7 @@ export function ContestPage() {
                   <WagerPrompt
                     contest={contest}
                     answer={wagerIn}
-                    locked={locked}
+                    locked={editLocked}
                     bettors={bettors}
                     onAnswer={(value) => {
                       setWagerIn(value);
@@ -1069,7 +1120,7 @@ export function ContestPage() {
         {tab === 'board' ? (
           <>
             {/* Before it starts, anyone in it can bring someone else in. */}
-            {status === 'open' && (contest.members.includes(uid) || myEntry || contest.ownerId === uid) ? (
+            {(status === 'open' || lateOpen) && (contest.members.includes(uid) || myEntry || contest.ownerId === uid) ? (
               <div className="board-share">
                 <span className="tiny muted">Invite anyone before it starts</span>
                 <ShareLink contest={contest} />
@@ -1114,7 +1165,7 @@ export function ContestPage() {
         {tab === 'info' ? <ContestInfo contest={contest} isOwner={contest.ownerId === uid || isAdmin} standings={standings} /> : null}
       </div>
 
-      {tab === 'lineup' && !locked ? (
+      {tab === 'lineup' && !editLocked ? (
         <SalaryBar
           cap={cap}
           used={salaryUsed}
@@ -1307,6 +1358,8 @@ function ContestInfo({
 
       {isOwner ? <RemindInvitees contest={contest} standings={standings} /> : null}
 
+      {isOwner ? <LateEntrySetting contest={contest} /> : null}
+
       <div className="card">
         <div className="section-title">
           <h2 style={{ fontSize: 15 }}>Games</h2>
@@ -1481,3 +1534,52 @@ function HowItWorks({
 }
 
 const SPORT_NAME: Record<string, string> = { nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nba: 'NBA' };
+
+/**
+ * The creator's late-entry switch. Changeable until the contest's original
+ * start; after that it shows how it was left.
+ */
+function LateEntrySetting({ contest }: { contest: import('../types').Contest }) {
+  const [busy, setBusy] = useState(false);
+  const started = Date.now() >= Date.parse(contest.lockTime);
+  const on = contest.lateEntry === true;
+  return (
+    <div className="card">
+      <div className="section-title">
+        <h2 style={{ fontSize: 15 }}>Late entries</h2>
+        <span className="tiny faint">{on ? 'On' : 'Off'}</span>
+      </div>
+      {started ? (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          {on
+            ? 'On: people can still join with players and picks from games that have not started.'
+            : 'Off: lineups locked when the first game started.'}{' '}
+          This can only be changed before the contest starts.
+        </p>
+      ) : (
+        <>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={on}
+              disabled={busy}
+              onChange={async (event) => {
+                setBusy(true);
+                try {
+                  await patchContest(contest.id, { lateEntry: event.target.checked });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Allow late entries</span>
+          </label>
+          <p className="tiny muted" style={{ margin: '6px 0 0' }}>
+            After the first game starts, people can still join or change their lineup, but only with players and picks
+            from games that haven't started. You can change this until {formatDateTime(contest.lockTime)}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

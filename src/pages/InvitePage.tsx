@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Banner, SportPill, Spinner } from '../components/ui';
 import { countEntrants, declineInvitation, joinContest, listenContest } from '../lib/db';
 import { adoptContestGroup } from '../lib/catchUp';
-import { deriveStatus, formatDateTime, formatGameTime } from '../lib/engine/contestState';
+import { deriveStatus, formatDateTime, formatGameTime, lateEntryOpen } from '../lib/engine/contestState';
 import { formatWager } from '../lib/engine/wager';
 import { useSession } from '../state/SessionContext';
 import type { Contest } from '../types';
@@ -129,7 +129,7 @@ export function InvitePage() {
         </>
       ) : null}
 
-      {status !== 'open' ? (
+      {status !== 'open' && !lateEntryOpen(contest) ? (
         <>
           <Banner tone="warn">This contest has already started, so it can't be joined anymore.</Banner>
           <Link to={`/contest/${contest.id}`} className="btn btn--block" style={{ marginTop: 12 }}>
@@ -138,6 +138,12 @@ export function InvitePage() {
         </>
       ) : (
         <>
+          {status !== 'open' ? (
+            <p className="tiny muted" style={{ margin: '14px 0 0' }}>
+              This contest has started, but late entry is open: you can still join with players and picks from games
+              that haven't started.
+            </p>
+          ) : null}
           {declined ? (
             <p className="tiny muted" style={{ margin: '14px 0 0' }}>
               You declined this one. You can still accept it until it locks.

@@ -115,6 +115,7 @@ export function ContestBuilderPage() {
   /** The group this contest is for, when the creator belongs to more than one. */
   const [chosenPool, setChosenPool] = useState<string | null>(null);
   const [wagerOn, setWagerOn] = useState(false);
+  const [lateEntry, setLateEntry] = useState(false);
   const [wagerAmount, setWagerAmount] = useState(5);
   const [wagerNote, setWagerNote] = useState('');
 
@@ -202,6 +203,7 @@ export function ContestBuilderPage() {
         setName(contest.name);
         setNotes(contest.notes ?? '');
         setWagerOn(Boolean(contest.wager));
+        setLateEntry(contest.lateEntry === true);
         setWagerAmount(contest.wager?.amount ?? 5);
         setWagerNote(contest.wager?.note ?? '');
         setDate(contest.lockTime.slice(0, 10));
@@ -376,6 +378,7 @@ export function ContestBuilderPage() {
         finalizedAt: null,
         playerCount: pricing.players.length,
         notes: notes.trim(),
+        lateEntry,
       };
 
       /*
@@ -853,6 +856,13 @@ export function ContestBuilderPage() {
                   maxLength={140}
                   onChange={(event) => setNotes(event.target.value)}
                 />
+              </div>
+              <div style={{ marginTop: 14 }}>
+                <Toggle checked={lateEntry} onChange={setLateEntry} label="Allow late entries" />
+                <p className="tiny muted" style={{ margin: '6px 0 0' }}>
+                  After the first game starts, people can still join or change their lineup, but only with players and
+                  picks from games that haven't started. Other lineups show each player once his game starts.
+                </p>
               </div>
             </div>
 

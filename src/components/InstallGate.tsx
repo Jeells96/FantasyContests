@@ -12,6 +12,7 @@ import {
 import { addInvites, findContestByJoinCode } from '../lib/db';
 import { adoptContestGroup } from '../lib/catchUp';
 import { personKey as keyFor } from '../lib/people';
+import { joinGroupByCode } from '../lib/groupJoin';
 import { useSession } from '../state/SessionContext';
 
 /**
@@ -34,6 +35,30 @@ export function InstallGate() {
   const { identity, ready } = useSession();
   /** The contest a share link pointed at, once it is on their list; 'missing' if the link is dead. */
   const [invited, setInvited] = useState<string | null>(null);
+  // A group's QR code: signing in puts them in that group.
+  const group = new URLSearchParams(window.location.search).get('group');
+  const [joinedGroup, setJoinedGroup] = useState<string | null>(null);
+  useEffect(() => {
+    if (!identity || !ready || !group) return;
+    let cancelled = false;
+    void (async () => {
+      const key = keyFor(identity.firstName, identity.lastName);
+      // Their name may take a moment to reach the directory after signing in.
+      for (let attempt = 0; attempt < 4 && !cancelled; attempt += 1) {
+        const pool = await joinGroupByCode(group, key).catch(() => null);
+        if (pool === 'bad-code') break;
+        if (pool) {
+          if (!cancelled) setJoinedGroup(pool.name);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      if (!cancelled) setJoinedGroup('missing');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [identity, ready, group]);
 
   // Signed in with a share link: put this name on the contest's invite list.
   useEffect(() => {
@@ -81,7 +106,9 @@ export function InstallGate() {
             <div className="gate__url">{window.location.host + base}</div>
           </>
         ) : !identity ? (
-          <SignIn invite={Boolean(code)} />
+          <SignIn invite={Boolean(code || group)} />
+        ) : group ? (
+          <GroupWelcome name={joinedGroup} os={os} />
         ) : code ? (
           <InviteWaiting name={invited} os={os} />
         ) : wasJustInstalled() ? (
@@ -98,7 +125,7 @@ export function InstallGate() {
           </>
         )}
 
-        {identity && os !== 'other' && !code ? (
+        {identity && os !== 'other' && !code && !group ? (
           <div className="gate__code">
             <div className="gate__code-label">Signed in as {identity.displayName}</div>
             <div className="gate__code-hint">
@@ -116,6 +143,35 @@ export function InstallGate() {
  * text, which lands in the browser: the contest is on their list now, so the
  * one thing to say is "open the app". Installing is the fallback.
  */
+/** Signed in from a group's QR code: they are in, now get the app. */
+function GroupWelcome({ name, os }: { name: string | null; os: Platform }) {
+  if (name === 'missing') {
+    return (
+      <>
+        <h1 className="gate__title">That QR code doesn't work</h1>
+        <p className="gate__lead">Ask Jaren for a new one.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className="gate__title">{name ? `You're in ${name}` : 'Adding you to the group…'}</h1>
+      {name ? (
+        <>
+          <p className="gate__lead">
+            Open <strong>Jaren's Fantasy Contests</strong> from your Home Screen and sign in with the same name. Your
+            group's contests will be there.
+          </p>
+          <div className="gate__divider">Don't have the app yet?</div>
+          <InstallSteps os={os} />
+        </>
+      ) : (
+        <p className="gate__lead">One moment.</p>
+      )}
+    </>
+  );
+}
+
 function InviteWaiting({ name, os }: { name: string | null; os: Platform }) {
   if (name === 'missing') {
     return (

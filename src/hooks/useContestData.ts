@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  getMyEntry,
   listenContest,
   listenEntries,
   listenMyEntry,
@@ -75,13 +76,39 @@ export function useContestData(contestId: string | undefined, uid: string | null
     return () => window.clearInterval(interval);
   }, [contest, locked]);
 
+  /*
+   * With late entries on, the security rules keep entries from being listed
+   * until the last game starts (they are still being written). Each one can
+   * still be read by its entrant's id, so they are read one by one from the
+   * standings instead, and again as late lineups come in.
+   */
+  const [listRefused, setListRefused] = useState(false);
   useEffect(() => {
     if (!contestId || !locked) {
       setEntries([]);
+      setListRefused(false);
       return;
     }
-    return listenEntries(contestId, setEntries, () => undefined);
+    setListRefused(false);
+    return listenEntries(contestId, setEntries, () => setListRefused(true));
   }, [contestId, locked]);
+
+  const standingsKey = standings.map((row) => `${row.uid}:${(row as { updatedAt?: string }).updatedAt ?? ''}`).join('|');
+  useEffect(() => {
+    if (!contestId || !locked || !listRefused) return;
+    let cancelled = false;
+    const load = async () => {
+      const found = await Promise.all(standings.map((row) => getMyEntry(contestId, row.uid).catch(() => null)));
+      if (!cancelled) setEntries(found.filter((entry): entry is Entry => Boolean(entry)));
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contestId, locked, listRefused, standingsKey]);
 
   // The day each game is on, when the slate spans more than one.
   const gamesKey = (contest?.games ?? []).map((game) => `${game.sport}:${game.id}:${game.startTime}`).join('|');

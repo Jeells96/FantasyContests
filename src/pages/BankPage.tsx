@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useBank } from '../hooks/useBank';
 import { askToBeCheckedOff, markPaid, remindToPay } from '../lib/bank';
 import { formatWager, whenSaid } from '../lib/engine/wager';
@@ -20,6 +19,8 @@ export function BankPage() {
   const myName = identity?.displayName ?? 'Someone';
   const idOf = (debt: Debt) => `${debt.contestId}:${debt.other.uid}`;
   const markSent = (debt: Debt) => setSent((current) => new Set(current).add(idOf(debt)));
+  // When they said they paid, shown as soon as they tap rather than after the save comes back.
+  const [claimed, setClaimed] = useState<Record<string, string>>({});
 
   const owedTotal = owedToMe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
   const oweTotal = iOwe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
@@ -56,9 +57,7 @@ export function BankPage() {
               <div className={`settings__row bank-row${debt.paid ? ' bank-row--paid' : ''}`} key={idOf(debt)}>
                 <span className="settings__text">
                   <span className="bank-row__name">{debt.other.name}</span>
-                  <Link to={`/contest/${debt.contestId}`} className="settings__sub bank-row__contest">
-                    {debt.contestName}
-                  </Link>
+                  <span className="settings__sub bank-row__contest">{debt.contestName}</span>
                   {debt.claimedAt && !debt.paid ? (
                     <span className="bank-row__claim">Said they paid · {whenSaid(debt.claimedAt)}</span>
                   ) : null}
@@ -108,32 +107,35 @@ export function BankPage() {
             <div className={`settings__row bank-row${debt.paid ? ' bank-row--paid' : ''}`} key={idOf(debt)}>
               <span className="settings__text">
                 <span className="bank-row__name">{debt.other.name}</span>
-                <Link to={`/contest/${debt.contestId}`} className="settings__sub bank-row__contest">
-                  {debt.contestName}
-                </Link>
+                <span className="settings__sub bank-row__contest">{debt.contestName}</span>
                 {debt.paid ? (
                   <span className="settings__sub">They checked you off.</span>
                 ) : (
                   <>
                     <span className="settings__sub">Until {debt.other.name.split(' ')[0]} checks you off.</span>
-                    {debt.claimedAt ? (
-                      <span className="bank-row__claim">You said you paid · {whenSaid(debt.claimedAt)}</span>
+                    {debt.claimedAt || claimed[idOf(debt)] ? (
+                      <span className="bank-row__claim">
+                        You said you paid · {whenSaid(debt.claimedAt ?? claimed[idOf(debt)])}
+                      </span>
                     ) : null}
-                    <button
-                      type="button"
-                      className="bank-row__action"
-                      disabled={sent.has(idOf(debt))}
-                      onClick={() => {
-                        markSent(debt);
-                        void askToBeCheckedOff(debt, myName, uid);
-                      }}
-                    >
-                      {sent.has(idOf(debt))
-                        ? 'Asked'
-                        : debt.claimedAt
-                          ? 'Ask again to be checked off'
-                          : 'I paid — ask to be checked off'}
-                    </button>
+                    {sent.has(idOf(debt)) ? (
+                      <span className="bank-row__sent">{debt.other.name.split(' ')[0]} was notified</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="bank-row__action"
+                        onClick={() => {
+                          const id = idOf(debt);
+                          markSent(debt);
+                          setClaimed((current) => ({ ...current, [id]: current[id] ?? new Date().toISOString() }));
+                          void askToBeCheckedOff(debt, myName, uid).then((at) =>
+                            setClaimed((current) => ({ ...current, [id]: at })),
+                          );
+                        }}
+                      >
+                        {debt.claimedAt ? 'Ask again to be checked off' : 'I paid — ask to be checked off'}
+                      </button>
+                    )}
                   </>
                 )}
               </span>

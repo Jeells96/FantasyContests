@@ -9,6 +9,9 @@ import { groupMembers, groupPools, invitedByDefault, subGroupsOf, type Person, t
 import type { Contest, ContestInvite } from '../src/types';
 import { applySubs, inSubWindow, isRuledOut, swapCandidates, swapsOpen } from '../src/lib/engine/substitution';
 import { gameForListing, injuriesFromRoster, outMessage, outNoticesDue, rosterOf, teamsToCheck } from '../src/lib/push/outs';
+import { joinGroupByCode } from '../src/lib/groupJoin';
+import { lateEntryOpen, playerStarted, rulesLockTime } from '../src/lib/engine/contestState';
+import { buildLeaderboard } from '../src/lib/engine/leaderboard';
 import { nudgeMessage, timeLeft } from '../src/components/RemindInvitees';
 import { athleteOf, splitMultiGame } from '../src/lib/engine/athlete';
 import { gameDay, keysForUids, linesMessage, newlyLined } from '../src/lib/push/lines';
@@ -451,6 +454,60 @@ void (async () => {
     check('the winner sees when someone said they paid', winner.owedToMe.find((d) => d.other.uid === 'u-p')?.claimedAt === '2026-12-23T23:12:00Z');
     check('and no date for someone who has not', !winner.owedToMe.find((d) => d.other.uid === 'u-q')?.claimedAt);
     check('the payer sees their own date', debtsFor([settled as never], 'u-p', 'pay-er').iOwe[0]?.claimedAt === '2026-12-23T23:12:00Z');
+  }
+
+  // ---- late entries ----
+  {
+    const now = new Date('2026-12-24T20:00:00Z');
+    const at = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString();
+    const g = (id: string, h: number, state = 'pre') => ({ id, sport: 'nba', startTime: at(h), state, home: { id: 'h' }, away: { id: 'a' } });
+    const base = { lockTime: at(-1), lastGameStart: at(3), finalizedAt: null, games: [g('early', -1, 'in'), g('late', 3)] };
+    check('the rules lock moves to the last game when late entry is on', rulesLockTime({ ...base, lateEntry: true }) === at(3) && rulesLockTime({ ...base, lateEntry: false }) === at(-1));
+    check('late entry is open after the start while a game is still to come', lateEntryOpen({ ...base, lateEntry: true } as never, now));
+    check('and not without the setting', !lateEntryOpen({ ...base, lateEntry: false } as never, now));
+    check('and not once every game has started', !lateEntryOpen({ ...base, lateEntry: true, games: [g('early', -1, 'in'), g('late', -0.5, 'in')] } as never, now));
+    check('a player in a started game is started', playerStarted({ sport: 'nba', gameId: 'early' }, base.games as never, now) && !playerStarted({ sport: 'nba', gameId: 'late' }, base.games as never, now));
+
+    const players = new Map([
+      ['p-early', { id: 'p-early', sport: 'nba', gameId: 'early', salary: 5000, positions: ['G'], position: 'G', normalizedPoints: 12, rawPoints: 12, projection: { raw: 10, normalized: 10 }, name: 'Early Guy' }],
+      ['p-late', { id: 'p-late', sport: 'nba', gameId: 'late', salary: 5000, positions: ['G'], position: 'G', normalizedPoints: 0, rawPoints: 0, projection: { raw: 10, normalized: 10 }, name: 'Late Guy' }],
+    ]) as never;
+    const contest = {
+      ...base, lateEntry: true, id: 'c', rosterSlots: [{ id: 's1', label: 'G', positions: ['G'] }, { id: 's2', label: 'G', positions: ['G'] }],
+      scoring: {}, salaryCapInfo: { cap: 50000 }, gameWinner: { enabled: false, bonusPoints: 0, bonusPercent: 0 }, captain: { enabled: false, multiplier: 1.5 },
+      games: [g('early', -1, 'in'), g('late', 3)],
+    } as never;
+    const entries = [{ uid: 'u-other', displayName: 'Other Person', lineup: [{ slotId: 's1', playerId: 'p-early' }, { slotId: 's2', playerId: 'p-late' }], picks: {} }];
+    const standings = [{ uid: 'u-other', displayName: 'Other Person', submitted: true }];
+    const rows = buildLeaderboard({ contest, standings: standings as never, entries: entries as never, players, selfUid: 'u-me', locked: true });
+    const lines = rows[0].lines ?? [];
+    check('someone else\'s started player shows', lines.some((l) => l.player?.id === 'p-early'));
+    check('someone else\'s unstarted player stays hidden', lines.some((l) => l.hidden) && !lines.some((l) => l.player?.id === 'p-late'));
+    const mine = buildLeaderboard({ contest, standings: standings as never, entries: entries as never, players, selfUid: 'u-other', locked: true });
+    check('your own lineup is never hidden from you', (mine[0].lines ?? []).every((l) => !l.hidden));
+  }
+
+  // ---- joining a group from its QR code ----
+  {
+    const pools = [{ id: 'arctic', name: 'Arctic', joinCode: 'k7m2xq9p' }, { id: 'ff', name: 'Friends and family' }];
+    const person = { key: 'office-guy', firstName: 'Office', lastName: 'Guy', displayName: 'Office Guy', uid: 'u-og', pools: [] as string[], deviceIds: [] };
+    const saved: string[][] = [];
+    const told: string[] = [];
+    const caught: string[] = [];
+    const deps = {
+      loadPools: async () => pools,
+      loadPeople: async () => ({ 'office-guy': person }),
+      setPersonPools: async (_key: string, next: string[]) => void saved.push(next),
+      catchUp: async (_p: unknown, poolId: string) => (caught.push(poolId), { received: 0, sent: 0 }),
+      notify: async (_to: string[], message: { body: string }) => (told.push(message.body), true),
+    } as never;
+    const joined = await joinGroupByCode('k7m2xq9p', 'office-guy', deps);
+    check('the QR code puts them in its group', typeof joined === 'object' && joined?.id === 'arctic' && saved[0]?.join() === 'arctic');
+    check('they get the group\'s open invites', caught.join() === 'arctic');
+    check('Jaren is told', told[0] === 'Office Guy joined Arctic with its QR code.', told[0]);
+    check('a wrong code joins nothing', (await joinGroupByCode('nope', 'office-guy', deps)) === 'bad-code');
+    check('a group with no code cannot be joined by guessing its name', (await joinGroupByCode('ff', 'office-guy', deps)) === 'bad-code');
+    check('someone not signed in yet is not joined', (await joinGroupByCode('k7m2xq9p', 'nobody', deps)) === null);
   }
 
   console.log(`\n${pass} checks passed`);

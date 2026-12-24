@@ -42,6 +42,8 @@ export interface Pool {
   parent?: string;
   /** Sub-group members start unchecked on the parent group's invite list. */
   offByDefault?: boolean;
+  /** Private code in the group's QR link; scanning it and signing in joins the group. */
+  joinCode?: string;
 }
 
 export interface Person {
@@ -208,6 +210,7 @@ function poolsFromDoc(data: Record<string, unknown> | undefined): Pool[] {
       name: String(pool.name ?? pool.id),
       ...(typeof pool.parent === 'string' && pool.parent ? { parent: pool.parent } : {}),
       ...(pool.offByDefault === true ? { offByDefault: true } : {}),
+      ...(typeof pool.joinCode === 'string' && pool.joinCode ? { joinCode: pool.joinCode } : {}),
     }));
 }
 

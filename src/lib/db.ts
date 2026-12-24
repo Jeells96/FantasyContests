@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { poolChunkSignature } from './engine/liveSync';
+import { rulesLockTime } from './engine/contestState';
 import type { Contest, ContestGame, ContestInvite, ContestPlayer, Entry, LineupSelection, Standing } from '../types';
 
 /**
@@ -69,6 +70,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     wagerForgiven: data.wagerForgiven === true,
     reminderSentAt: data.reminderSentAt ?? null,
     nudgedAt: data.nudgedAt ?? null,
+    lateEntry: data.lateEntry === true,
     outs: (data.outs as Contest['outs']) ?? {},
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],
@@ -110,8 +112,9 @@ function contestToDoc(contest: Contest): DocumentData {
   const { id: _id, ...rest } = contest;
   return {
     ...rest,
-    // `lockAt` is the timestamp the security rules compare against request.time.
-    lockAt: Timestamp.fromDate(new Date(contest.lockTime)),
+    // `lockAt` is the timestamp the security rules compare against request.time:
+    // the first game, or the last one when late entries are on.
+    lockAt: Timestamp.fromDate(new Date(rulesLockTime(contest))),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -478,7 +481,16 @@ export async function updateContest(
 
 export async function patchContest(contestId: string, patch: Partial<Contest>): Promise<void> {
   const data: DocumentData = { ...patch, updatedAt: new Date().toISOString() };
-  if (patch.lockTime) data.lockAt = Timestamp.fromDate(new Date(patch.lockTime));
+  // Anything that moves the rules-facing lock recomputes it from the whole contest.
+  if (patch.lockTime || patch.lastGameStart || 'lateEntry' in patch) {
+    const current = (await getDoc(doc(db, CONTESTS, contestId))).data() ?? {};
+    const merged = {
+      lockTime: String(patch.lockTime ?? current.lockTime ?? ''),
+      lastGameStart: String(patch.lastGameStart ?? current.lastGameStart ?? ''),
+      lateEntry: Boolean('lateEntry' in patch ? patch.lateEntry : current.lateEntry),
+    };
+    if (merged.lockTime) data.lockAt = Timestamp.fromDate(new Date(rulesLockTime(merged)));
+  }
   await updateDoc(doc(db, CONTESTS, contestId), data);
 }
 

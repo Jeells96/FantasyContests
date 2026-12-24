@@ -11,6 +11,7 @@ import {
   type Pool,
 } from '../lib/people';
 import { catchUpNewMember } from '../lib/catchUp';
+import { GroupQr } from '../components/GroupQr';
 import { listenNameCodes, type NameCode } from '../lib/nameCodes';
 import { DEFAULT_ROSTER_SIZE } from '../lib/engine/roster';
 import { useSession } from '../state/SessionContext';
@@ -197,6 +198,8 @@ function PoolsEditor() {
           </button>
         </form>
       </div>
+
+      {pools ? <GroupQr pools={pools} /> : null}
 
       <div className="card stack">
         <div className="row row--between">

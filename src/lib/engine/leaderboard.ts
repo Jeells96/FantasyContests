@@ -1,4 +1,5 @@
 import { applySubs } from './substitution';
+import { playerStarted } from './contestState';
 import type {
   Contest,
   ContestPlayer,
@@ -94,7 +95,11 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
       const built: LeaderboardPlayerLine[] = [];
       for (const slot of contest.rosterSlots) {
         const selection = counted.find((line) => line.slotId === slot.id);
-        const player = selection ? players.get(selection.playerId) ?? null : null;
+        const rostered = selection ? players.get(selection.playerId) ?? null : null;
+        // With late entries on, someone else's player stays covered until his
+        // game starts, so nobody joining late can copy a lineup.
+        const hidden = Boolean(contest.lateEntry && !isSelf && rostered && !playerStarted(rostered, contest.games));
+        const player = hidden ? null : rostered;
         const isCaptain = hasCaptain && Boolean(selection?.captain);
         const raw = player?.rawPoints ?? 0;
         // The captain's multiplier applies to the contest score, the same
@@ -110,6 +115,7 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
           salary: player ? effectiveSalary(player.salary, isCaptain, multiplier) : 0,
           ...(replaced.has(slot.id) ? { replaced: players.get(replaced.get(slot.id)!) ?? null } : {}),
           ...(player && !replaced.has(slot.id) && contest.outs?.[player.id] ? { out: true } : {}),
+          ...(hidden ? { hidden: true } : {}),
         });
       }
       // The captain leads the roster wherever it is shown.

@@ -3524,12 +3524,24 @@ input::-webkit-date-and-time-value {
 
 .bank-row__action {
   display: block;
-  margin-top: 6px;
+  /* A full-size tap target, so a tap never lands on the line above it. */
+  min-height: 44px;
+  margin-top: 2px;
   padding: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--accent);
   text-align: left;
+}
+
+.bank-row__sent {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-dim);
 }
 
 .bank-row__action:disabled {
@@ -3887,4 +3899,65 @@ input::-webkit-date-and-time-value {
   font-size: 12px;
   font-weight: 600;
   color: var(--good);
+}
+
+/* ------------------------------------------------------ group QR sheet -- */
+.qrprint {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: #0d1526;
+  text-align: center;
+}
+.qrprint__title {
+  font-size: 22px;
+  font-weight: 900;
+}
+.qrprint__sub {
+  font-size: 13px;
+  color: #4a5367;
+}
+.qrprint__code {
+  width: min(240px, 70vw);
+  margin: 12px auto;
+}
+.qrprint__code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.qrprint__steps {
+  display: inline-block;
+  margin: 0;
+  padding-left: 20px;
+  text-align: left;
+  font-size: 13px;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .qrprint,
+  .qrprint * {
+    visibility: visible;
+  }
+  .qrprint {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    padding-top: 1in;
+  }
+  .qrprint__title {
+    font-size: 44px;
+  }
+  .qrprint__sub {
+    font-size: 20px;
+  }
+  .qrprint__code {
+    width: 4.5in;
+  }
+  .qrprint__steps {
+    font-size: 18px;
+  }
 }

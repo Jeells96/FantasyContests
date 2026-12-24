@@ -13,6 +13,7 @@ import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
 import { useEffect, useRef, useState } from 'react';
 import { startFresh } from './lib/push/inbox';
+import { joinGroupByCode } from './lib/groupJoin';
 import { AdminPage } from './pages/AdminPage';
 import { ContestBuilderPage } from './pages/ContestBuilderPage';
 import { ContestLivePage } from './pages/ContestLivePage';
@@ -117,6 +118,19 @@ function InstalledApp() {
 
   // Notifications are required: until they are on, this screen is the app.
   const notify = useNotifyGate(personKey, Boolean(identity && ready));
+  // A group's QR link that reached the installed app (Android carries the
+  // link over from the browser): join the group here too.
+  useEffect(() => {
+    if (!ready || !personKey) return;
+    const params = new URLSearchParams(location.search);
+    const code = params.get('group');
+    if (!code) return;
+    void joinGroupByCode(code, personKey).finally(() => {
+      params.delete('group');
+      navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+    });
+  }, [ready, personKey, location.search, location.pathname, navigate]);
+
   // A link opened in the browser before installing: go where it was going.
   useEffect(() => {
     if (!ready) return;

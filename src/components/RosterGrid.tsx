@@ -92,6 +92,8 @@ export function RosterGrid({
                             playerId={line.player.id}
                             onOpenPlayer={onOpenPlayer}
                           />
+                        ) : line.hidden ? (
+                          <span className="faint">Hidden until his game</span>
                         ) : (
                           '—'
                         )}

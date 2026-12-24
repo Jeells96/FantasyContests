@@ -80,3 +80,35 @@ export function formatDateTime(iso: string): string {
     minute: '2-digit',
   });
 }
+
+/**
+ * When entries stop being writable, as the security rules see it: the first
+ * game normally, but the last game's start when late entries are on — the app
+ * then limits each change to games that have not started.
+ */
+export function rulesLockTime(contest: Pick<Contest, 'lockTime' | 'lastGameStart' | 'lateEntry'>): string {
+  if (!contest.lateEntry || !contest.lastGameStart) return contest.lockTime;
+  return contest.lastGameStart > contest.lockTime ? contest.lastGameStart : contest.lockTime;
+}
+
+/** The contest has started, but late entries are on and a game is still to come. */
+export function lateEntryOpen(contest: Pick<Contest, 'lockTime' | 'games' | 'finalizedAt' | 'lateEntry'>, now: Date = new Date()): boolean {
+  if (!contest.lateEntry || contest.finalizedAt) return false;
+  if (!isContestLocked(contest, now)) return false;
+  return contest.games.some((game) => {
+    const start = Date.parse(game.startTime);
+    return game.state === 'pre' && Number.isFinite(start) && now.getTime() < start;
+  });
+}
+
+/** This player's game is under way or over. */
+export function playerStarted(
+  player: { sport: string; gameId: string },
+  games: Contest['games'],
+  now: Date = new Date(),
+): boolean {
+  const game = games.find((entry) => entry.id === player.gameId && entry.sport === player.sport);
+  if (!game) return false;
+  const start = Date.parse(game.startTime);
+  return game.state !== 'pre' || (Number.isFinite(start) && now.getTime() >= start);
+}

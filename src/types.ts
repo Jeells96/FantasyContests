@@ -396,6 +396,12 @@ export interface Contest {
   reminderSentAt?: string | null;
   /** When the creator last reminded invitees who had not joined. */
   nudgedAt?: string | null;
+  /**
+   * Late entries: after the first game starts, people can still join and
+   * change their lineup, but only with players and picks from games that have
+   * not started. Others' players show as each one's game starts.
+   */
+  lateEntry?: boolean;
   /** Rostered players ruled out shortly before their game, by player id. */
   outs?: Record<string, import('./lib/engine/substitution').OutPlayer>;
   /** Newest first, capped; the contest's scoring feed. */
@@ -475,6 +481,8 @@ export interface LeaderboardPlayerLine {
   replaced?: ContestPlayer | null;
   /** This player has been ruled out and not swapped. */
   out?: boolean;
+  /** Late entries: someone else's player, hidden until his game starts. */
+  hidden?: boolean;
 }
 
 export interface LeaderboardRow {

@@ -50,8 +50,9 @@ export async function remindToPay(debt: Debt, myName: string): Promise<void> {
  * Someone who has paid asks the winner to tick them off. The first time is
  * recorded, so the winner can see when they said so.
  */
-export async function askToBeCheckedOff(debt: Debt, myName: string, myUid: string): Promise<void> {
-  await claimPaid(debt.contestId, myUid).catch(() => undefined);
+export async function askToBeCheckedOff(debt: Debt, myName: string, myUid: string): Promise<string> {
+  // The first time they say so is kept; asking again returns that time.
+  const at = await claimPaid(debt.contestId, myUid).catch(() => debt.claimedAt ?? new Date().toISOString());
   await notifyPeople(
     [debt.other.key],
     {
@@ -61,5 +62,6 @@ export async function askToBeCheckedOff(debt: Debt, myName: string, myUid: strin
       tag: `paid-claim-${debt.contestId}`,
     },
     { kind: 'payment' },
-  );
+  ).catch(() => undefined);
+  return at;
 }

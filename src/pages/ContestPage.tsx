@@ -347,6 +347,14 @@ export function ContestPage() {
   const hasEntry = Boolean(myEntry);
   /** Late picking only matters once the entry itself is frozen. */
   const latePicksOpen = editLocked && hasEntry && stillOpen.length > 0;
+  /** A pick after lock, for a game that has not started: saved on the standing. */
+  const pickLate = (gameId: string, teamId: string) => {
+    if (!contest) return;
+    setLatePicks((current) => ({ ...current, [gameId]: teamId }));
+    void setLatePick(contest.id, uid, gameId, teamId)
+      .then(() => setToast({ tone: 'ok', text: 'Pick saved.' }))
+      .catch(() => setToast({ tone: 'bad', text: 'Could not save that pick. Try again.' }));
+  };
 
   /*
    * How many are in on the money. Counted from the public standings, with this
@@ -892,12 +900,7 @@ export function ContestPage() {
               picks={effectivePicks}
               contestId={contest.id}
               bonusPoints={contest.gameWinner.bonusPoints}
-              onPick={(gameId, teamId) => {
-                setLatePicks((current) => ({ ...current, [gameId]: teamId }));
-                void setLatePick(contest.id, uid, gameId, teamId).catch(() =>
-                  setToast({ tone: 'bad', text: 'Could not save that pick. Try again.' }),
-                );
-              }}
+              onPick={pickLate}
             />
           </div>
         ) : null}
@@ -913,6 +916,7 @@ export function ContestPage() {
               points={myRow?.total ?? 0}
               bonus={myRow?.bonusPoints ?? 0}
               pointDeltas={pointDeltas}
+              onPick={latePicksOpen ? pickLate : undefined}
             />
           ) : (
             <div className="grid grid--builder">
@@ -1297,6 +1301,7 @@ function LockedLineup({
   points,
   bonus,
   pointDeltas,
+  onPick,
 }: {
   contest: import('../types').Contest;
   playersById: Map<string, ContestPlayer>;
@@ -1306,6 +1311,8 @@ function LockedLineup({
   points: number;
   bonus: number;
   pointDeltas: Map<string, number>;
+  /** Games not yet started can still be picked here, as in "Still to call". */
+  onPick?: (gameId: string, teamId: string) => void;
 }) {
   const phases = phasesByGame(contest);
 
@@ -1360,7 +1367,14 @@ function LockedLineup({
           <div className="section-title">
             <h2 style={{ fontSize: 15 }}>Your spread picks</h2>
           </div>
-          <GamePicks games={contest.games} picks={picks} bonusPoints={contest.gameWinner.bonusPoints} readOnly />
+          <GamePicks
+            games={contest.games}
+            picks={picks}
+            contestId={contest.id}
+            bonusPoints={contest.gameWinner.bonusPoints}
+            readOnly={!onPick}
+            onPick={onPick}
+          />
         </div>
       ) : null}
     </div>

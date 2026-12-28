@@ -24,6 +24,7 @@ import { flushJB } from './jb/push';
 import { dkTick } from './jb/dk';
 import { scratchTick } from './jb/scratches';
 import { spreadsForFC } from './jb/odds';
+import { FF_CRON, ffNewsTick } from './ff/news';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -352,10 +353,16 @@ export default {
   },
 
   async scheduled(
-    event: { cron?: string },
+    event: { cron?: string; scheduledTime?: number },
     env: Env,
     ctx: { waitUntil: (p: Promise<unknown>) => void },
   ): Promise<void> {
+    // The fantasy football league's player-news alerts: their own hourly job, with
+    // their own allowance of outside calls, touching Firebase only when there is news.
+    if (event.cron === FF_CRON) {
+      ctx.waitUntil(ffNewsTick(keysOf(env), event.scheduledTime ?? Date.now()).catch(() => null));
+      return;
+    }
     // Its own five-minute job, with its own allowance of outside calls.
     if (event.cron === OUTS_CRON) {
       ctx.waitUntil(checkOuts().catch(() => null));

@@ -20,6 +20,9 @@ import { fetchSpreads } from '../../src/lib/providers/odds';
 import { keysForUids, linesMessage, newlyLined } from '../../src/lib/push/lines';
 import type { ContestGame } from '../../src/types';
 import { checkOuts } from './outs';
+import { flushJB } from './jb/push';
+import { dkTick } from './jb/dk';
+import { spreadsForFC } from './jb/odds';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -31,6 +34,11 @@ const SUBJECT = 'mailto:fantasycontests@users.noreply.github.com';
 const SITE = 'https://jeells96.github.io/FantasyContests/';
 const ORIGIN = 'https://jeells96.github.io';
 const STALE_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** One key pair signs both sites' pushes. */
+function keysOf(env: Env) {
+  return { publicKey: PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: SUBJECT };
+}
 
 interface OutboxItem {
   to: string[];
@@ -238,7 +246,10 @@ async function pullLines(): Promise<number> {
     );
     if (pending.length === 0) continue;
 
-    const spreads = await fetchSpreads(pending).catch(() => new Map());
+    // Through the budget both sites share: SportsGameOdds, or The Odds API when it runs low.
+    const spreads = await fetchSpreads(pending, async (league, after, before) => (await spreadsForFC(league, after, before)).data).catch(
+      () => new Map(),
+    );
     const next = games.map((game) => (spreads.has(game.id) && !game.spread ? { ...game, spread: spreads.get(game.id) } : game));
     const added = newlyLined(games, next);
     const stamp: Change = [['lastSpreadCheckAt'], new Date(now).toISOString()];
@@ -293,6 +304,45 @@ export default {
         return Response.json({ error: String(error) }, { status: 500, headers: cors });
       }
     }
+    // Jaren's Bets: the same kind of ping, for its own queue.
+    if (url.pathname === '/jb/flush' && request.method === 'POST') {
+      try {
+        return Response.json(await flushJB(keysOf(env)), { headers: cors });
+      } catch (error) {
+        return Response.json({ error: String(error) }, { status: 500, headers: cors });
+      }
+    }
+    // ESPN, relayed. ESPN refuses GitHub's servers, where Jaren's Bets grades
+    // its picks, but serves Cloudflare's. Only ESPN's own hosts, only reads.
+    if (url.pathname === '/espn' && request.method === 'GET') {
+      let target: URL;
+      try {
+        target = new URL(url.searchParams.get('u') ?? '');
+      } catch {
+        return new Response('bad url', { status: 400, headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+      if (target.protocol !== 'https:' || !/(^|\.)espn\.com$/.test(target.hostname)) {
+        return new Response('only ESPN', { status: 403, headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+      const upstream = await fetch(target.toString(), { headers: { Accept: 'application/json' } });
+      const headers = new Headers({ 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+      headers.set('Content-Type', upstream.headers.get('Content-Type') ?? 'application/json');
+      return new Response(upstream.body, { status: upstream.status, headers });
+    }
+    // Fantasy Contests' spreads, spent from the shared odds budget.
+    if (url.pathname === '/odds/spreads' && request.method === 'GET') {
+      const league = url.searchParams.get('league') ?? '';
+      const after = url.searchParams.get('after') ?? '';
+      const before = url.searchParams.get('before') ?? '';
+      if (!/^[A-Z]{2,6}$/.test(league) || !/^\d{4}-\d{2}-\d{2}$/.test(after) || !/^\d{4}-\d{2}-\d{2}$/.test(before)) {
+        return Response.json({ error: 'league, after and before are required' }, { status: 400, headers: cors });
+      }
+      try {
+        return Response.json(await spreadsForFC(league, after, before), { headers: { ...cors, 'Cache-Control': 'max-age=300' } });
+      } catch (error) {
+        return Response.json({ error: String(error) }, { status: 502, headers: cors });
+      }
+    }
     return new Response('ok', { headers: cors });
   },
 
@@ -306,12 +356,28 @@ export default {
       ctx.waitUntil(checkOuts().catch(() => null));
       return;
     }
+    // The minute schedule is shared with Jaren's Bets, and every run may make
+    // only 50 outside calls, so the minutes take turns:
+    //   :x2 and :x7  Jaren's Bets buys DraftKings lines that have come due
+    //   :x3 and :x8  both sites' queues are sent
+    //   other        Fantasy Contests as before, then Jaren's Bets' queue if
+    //                Fantasy Contests had nothing to send
+    const minute = new Date(Date.now()).getUTCMinutes() % 5;
+    if (minute === 2) {
+      ctx.waitUntil(dkTick().catch(() => null));
+      return;
+    }
+    if (minute === 3) {
+      ctx.waitUntil(flush(env).catch(() => null).then(() => flushJB(keysOf(env)).catch(() => null)));
+      return;
+    }
     // Reminders first, so the flush right after sends them.
     ctx.waitUntil(
       remind()
         .catch(() => 0)
         .then(() => pullLines().catch(() => 0))
-        .then(() => flush(env)),
+        .then(() => flush(env))
+        .then((sent) => ((sent as { claimed?: number } | undefined)?.claimed ? null : flushJB(keysOf(env)).catch(() => null))),
     );
   },
 

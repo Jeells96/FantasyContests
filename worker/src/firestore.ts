@@ -10,6 +10,18 @@ const PROJECT = 'stocks-b13c5';
 const API_KEY = 'AIzaSyBQzn4hcka-PM4Ns7OO22p7OgvQ4iQ4do8';
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 
+/** Where a set of reads and writes goes: one Firebase project. */
+export interface Project {
+  base: string;
+  key: string;
+}
+const FANTASY: Project = { base: BASE, key: API_KEY };
+
+/** Any other Firebase project with open rules, reached the same way. */
+export function project(id: string, key: string): Project {
+  return { base: `https://firestore.googleapis.com/v1/projects/${id}/databases/(default)/documents`, key };
+}
+
 type Plain = null | boolean | number | string | Plain[] | { [key: string]: Plain };
 type Value = Record<string, unknown>;
 
@@ -61,8 +73,8 @@ export interface Snapshot {
   updateTime?: string;
 }
 
-export async function getDoc(path: string): Promise<Snapshot> {
-  const response = await fetch(`${BASE}/${path}?key=${API_KEY}`);
+export async function getDoc(path: string, at: Project = FANTASY): Promise<Snapshot> {
+  const response = await fetch(`${at.base}/${path}?key=${at.key}`);
   if (response.status === 404) return { data: {} };
   if (!response.ok) throw new Error(`firestore get ${path}: ${response.status}`);
   const body = (await response.json()) as { fields?: Record<string, Value>; updateTime?: string };
@@ -82,7 +94,7 @@ export class PreconditionFailed extends Error {}
  * the write only happens if the document is unchanged since it was read —
  * which is how a message is claimed by exactly one sender.
  */
-export async function patchDoc(path: string, changes: Change[], ifUpdateTime?: string): Promise<void> {
+export async function patchDoc(path: string, changes: Change[], ifUpdateTime?: string, at: Project = FANTASY): Promise<void> {
   if (changes.length === 0) return;
   const document: Record<string, unknown> = {};
   const mask: string[] = [];
@@ -95,10 +107,10 @@ export async function patchDoc(path: string, changes: Change[], ifUpdateTime?: s
       else node = (node[segment] = (node[segment] as Record<string, unknown>) ?? {}) as Record<string, unknown>;
     });
   }
-  const params = new URLSearchParams({ key: API_KEY });
+  const params = new URLSearchParams({ key: at.key });
   for (const field of mask) params.append('updateMask.fieldPaths', field);
   if (ifUpdateTime) params.set('currentDocument.updateTime', ifUpdateTime);
-  const response = await fetch(`${BASE}/${path}?${params}`, {
+  const response = await fetch(`${at.base}/${path}?${params}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fields: (encode(document).mapValue as { fields: Record<string, Value> }).fields }),

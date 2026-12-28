@@ -38,7 +38,10 @@ function shiftDate(iso: string, days: number): string {
   return new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-interface SgoEvent {
+/** The shared odds worker: it holds the one budget both sites spend from. */
+const GATEWAY = 'https://jarens-push.jarens-contests.workers.dev/odds/spreads';
+
+export interface SgoEvent {
   status?: { startsAt?: string };
   teams?: {
     home?: { names?: { long?: string; short?: string } };
@@ -65,7 +68,29 @@ function spreadFromEvent(event: SgoEvent): { homeSpread: number; source: string 
  * Look up the current spread for each game. Games with no line available are
  * simply absent from the result, and fall back to straight-up picks.
  */
-export async function fetchSpreads(games: ContestGame[]): Promise<Map<string, GameSpread>> {
+/** Where a league's events for a date range come from. */
+export type SpreadSource = (league: string, startsAfter: string, startsBefore: string) => Promise<SgoEvent[]>;
+
+/**
+ * Ask the shared worker, which spends from the budget both sites share and
+ * falls back to The Odds API when SportsGameOdds runs low. Only if the worker
+ * cannot be reached does the app ask SportsGameOdds itself.
+ */
+export const viaGateway: SpreadSource = async (league, startsAfter, startsBefore) => {
+  try {
+    const q = new URLSearchParams({ league, after: startsAfter, before: startsBefore });
+    const response = await getJson<{ data?: SgoEvent[] }>(`${GATEWAY}?${q}`, { cacheMs: 5 * 60_000, retries: 0 });
+    return response.data ?? [];
+  } catch {
+    const url =
+      `${API}?leagueID=${league}&startsAfter=${startsAfter}&startsBefore=${startsBefore}` +
+      `&oddID=${HOME_SPREAD_ODD_ID}&limit=100&apiKey=${API_KEY}`;
+    const response = await getJson<{ data?: SgoEvent[] }>(url, { cacheMs: 5 * 60_000, retries: 1 });
+    return response.data ?? [];
+  }
+};
+
+export async function fetchSpreads(games: ContestGame[], source: SpreadSource = viaGateway): Promise<Map<string, GameSpread>> {
   const found = new Map<string, GameSpread>();
   if (games.length === 0) return found;
 
@@ -78,16 +103,13 @@ export async function fetchSpreads(games: ContestGame[]): Promise<Map<string, Ga
 
   for (const [key, bucketGames] of buckets.entries()) {
     const [sport, day] = key.split('|') as [Sport, string];
-    const url =
-      `${API}?leagueID=${LEAGUE_BY_SPORT[sport]}` +
-      `&startsAfter=${shiftDate(`${day}T00:00:00.000Z`, -1)}` +
-      `&startsBefore=${shiftDate(`${day}T00:00:00.000Z`, 2)}` +
-      `&oddID=${HOME_SPREAD_ODD_ID}&limit=100&apiKey=${API_KEY}`;
-
     let events: SgoEvent[] = [];
     try {
-      const response = await getJson<{ data?: SgoEvent[] }>(url, { cacheMs: 5 * 60_000, retries: 1 });
-      events = response.data ?? [];
+      events = await source(
+        LEAGUE_BY_SPORT[sport],
+        shiftDate(`${day}T00:00:00.000Z`, -1),
+        shiftDate(`${day}T00:00:00.000Z`, 2),
+      );
     } catch {
       continue; // No line for this bucket; those games stay straight-up.
     }

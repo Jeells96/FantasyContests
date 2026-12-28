@@ -458,7 +458,8 @@ void (async () => {
 
   // ---- late entries ----
   {
-    const now = new Date('2026-12-24T20:00:00Z');
+    // Around the real clock: the leaderboard asks whether a game has started as of now.
+    const now = new Date();
     const at = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString();
     const g = (id: string, h: number, state = 'pre') => ({ id, sport: 'nba', startTime: at(h), state, home: { id: 'h' }, away: { id: 'a' } });
     const base = { lockTime: at(-1), lastGameStart: at(3), finalizedAt: null, games: [g('early', -1, 'in'), g('late', 3)] };

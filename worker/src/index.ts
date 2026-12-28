@@ -24,7 +24,7 @@ import { flushJB } from './jb/push';
 import { dkTick } from './jb/dk';
 import { scratchTick } from './jb/scratches';
 import { spreadsForFC } from './jb/odds';
-import { FF_CRON, ffNewsTick } from './ff/news';
+import { FF_MINUTE, ffNewsTick } from './ff/news';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -357,14 +357,18 @@ export default {
     env: Env,
     ctx: { waitUntil: (p: Promise<unknown>) => void },
   ): Promise<void> {
-    // The fantasy football league's player-news alerts: their own hourly job, with
-    // their own allowance of outside calls, touching Firebase only when there is news.
-    if (event.cron === FF_CRON) {
-      ctx.waitUntil(ffNewsTick(keysOf(env), event.scheduledTime ?? Date.now()).catch(() => null));
-      return;
-    }
     // Its own five-minute job, with its own allowance of outside calls.
     if (event.cron === OUTS_CRON) {
+      // Once an hour (:40) that run belongs to the fantasy football league's player-news
+      // alerts instead. The account is at the free plan's five cron triggers, so they
+      // borrow one of the twelve hourly ruled-out runs rather than adding a trigger;
+      // the ruled-out check already spreads its work over several runs, so it simply
+      // picks up five minutes later. News touches Firebase only when there is news.
+      const at = event.scheduledTime ?? Date.now();
+      if (new Date(at).getUTCMinutes() === FF_MINUTE) {
+        ctx.waitUntil(ffNewsTick(keysOf(env), at).catch(() => null));
+        return;
+      }
       ctx.waitUntil(checkOuts().catch(() => null));
       return;
     }

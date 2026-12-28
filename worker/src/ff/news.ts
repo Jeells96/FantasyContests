@@ -5,8 +5,9 @@
  * Built to cost as close to nothing as possible, because it is the least important
  * thing this worker does:
  *
- *   - It runs on its own hourly schedule (FF_CRON), so it has its own allowance of
- *     outside calls and never crowds out Fantasy Contests or Jaren's Bets.
+ *   - It takes one run an hour of the five-minute schedule (FF_MINUTE) instead of
+ *     adding a trigger, so it adds no wake-ups at all, has that run's own allowance of
+ *     outside calls, and never crowds out Fantasy Contests or Jaren's Bets.
  *   - Each run asks Sleeper (free, no account) for the league's rosters and for news
  *     published in the last hour on rostered players: about seven calls, and no
  *     Firebase at all.
@@ -24,8 +25,12 @@
 import { sendPush, type PushSubscriptionRecord } from '../../../src/lib/push/webpush';
 import { DELETE, getDoc, patchDoc, type Change } from '../firestore';
 
-/** The hourly schedule this runs on. It must also be listed in the worker's Cron Triggers. */
-export const FF_CRON = '41 * * * *';
+/**
+ * The minute of each hour this runs: the five-minute ruled-out run at :40 is handed to
+ * it (the account is at the free plan's limit of five cron triggers, so it borrows a run
+ * instead of adding one). The window is the hour before, so nothing is missed.
+ */
+export const FF_MINUTE = 40;
 
 const DOC = 'config/ff-news';
 const SITE = 'https://jeells96.github.io/Fantasy-Football/';

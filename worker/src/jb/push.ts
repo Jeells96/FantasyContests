@@ -28,8 +28,10 @@ const MAX_SENDS = 25;
 
 /** The owner. Only this account is ever told about sign-ups. */
 export const OWNER_KEY = 'jaren_eells';
+/** Signing in with the owner PIN files the device as "admin": that is the owner too. */
+export const OWNER_KEYS = [OWNER_KEY, 'admin'];
 
-export type Kind = 'superlocks' | 'lines' | 'results' | 'signups' | 'test';
+export type Kind = 'superlocks' | 'lines' | 'results' | 'signups' | 'scratches' | 'test';
 /** Apps a member can hold; 'superlocks' is the Super Locks view. */
 export type AppKey = 'mlb' | 'mlbfree' | 'nfl' | 'nba' | 'hockey' | 'nascar' | 'superlocks';
 
@@ -41,6 +43,8 @@ export interface OutboxItem {
   body: string;
   /** Path inside the site, e.g. "index.html#superlocks". */
   url?: string;
+  /** Where it lands instead for someone who holds Super Locks (e.g. that day's Super Locks results). */
+  urlSuper?: string;
   tag?: string;
   createdAt: string;
   /** Only these members (keys), e.g. a test sent to oneself. */
@@ -51,6 +55,7 @@ export interface Prefs {
   lines?: boolean;
   results?: boolean;
   signups?: boolean;
+  scratches?: boolean;
   /** Apps whose lines and results this person wants. Absent: every app they hold. */
   apps?: Record<string, boolean>;
 }
@@ -87,7 +92,8 @@ export function grantsFor(key: string, members: Member[], now: number): Set<stri
 export function wants(key: string, item: OutboxItem, prefs: Prefs | undefined, grants: Set<string> | 'all' | null): boolean {
   if (item.to && !item.to.includes(key)) return false;
   if (item.kind === 'test') return !!item.to; // only ever to whoever asked
-  if (item.kind === 'signups') return key === OWNER_KEY && prefs?.signups !== false;
+  // Owner-only alerts: on unless the owner switched them off.
+  if (item.kind === 'signups' || item.kind === 'scratches') return OWNER_KEYS.includes(key) && prefs?.[item.kind] !== false;
   if (!prefs || prefs[item.kind] !== true) return false; // nobody is opted in to anything by default
   if (grants === null) return false;
   const app = item.kind === 'superlocks' ? 'superlocks' : item.app;
@@ -149,6 +155,10 @@ export async function flushJB(keys: Keys, now = Date.now()): Promise<Record<stri
         .filter((r): r is Sub => Boolean(r && r.endpoint))
         .map((r) => [key, r] as const),
     );
+    const holdsSuper = (key: string) => {
+      const g = grantsFor(key, members, now);
+      return g === 'all' || (g instanceof Set && g.has('superlocks'));
+    };
     if (sends + records.length > MAX_SENDS) {
       // Out of calls for this run: the whole message waits for the next one.
       requeue.push([['pending', id], item]);
@@ -156,17 +166,17 @@ export async function flushJB(keys: Keys, now = Date.now()): Promise<Record<stri
       continue;
     }
     sends += records.length;
-    const payload = {
+    const payloadFor = (key: string) => ({
       title: item.title,
       body: item.body,
-      url: `${JB_SITE}${(item.url ?? 'index.html').replace(/^\//, '')}`,
+      url: `${JB_SITE}${((item.urlSuper && holdsSuper(key) ? item.urlSuper : item.url) ?? 'index.html').replace(/^\//, '')}`,
       icon: `${JB_SITE}icon-512.png`,
       tag: item.tag ?? item.kind,
-    };
+    });
     let retry = false;
     await Promise.all(
       records.map(async ([key, record]) => {
-        const sent = await sendPush(record, payload, keys);
+        const sent = await sendPush(record, payloadFor(key), keys);
         if (sent.ok) result.delivered += 1;
         else if (sent.gone) {
           result.gone += 1;

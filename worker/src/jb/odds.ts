@@ -73,21 +73,34 @@ function blank(now: number): Ledger {
 export async function readLedger(now = Date.now()): Promise<Ledger> {
   const snap = await getDoc(LEDGER, JB);
   const l = { ...blank(now), ...(snap.data as unknown as Partial<Ledger>) } as Ledger;
+  l.bySite = { ...(l.bySite ?? {}) };
   const p = pt(now);
-  if (l.day !== p.day || !l.at) {
-    // A new day: read where the plan really stands. /sports costs nothing.
-    const r = await fetch(`${TOA}/sports?apiKey=${TOA_KEY}`);
-    const rem = Number(r.headers.get('x-requests-remaining'));
-    const used = Number(r.headers.get('x-requests-used'));
-    if (Number.isFinite(rem)) l.remaining = rem;
-    if (Number.isFinite(used)) l.used = used;
-    if (l.month !== p.month) l.bySite = {};
-    l.month = p.month;
+  // Where the plan really stands, every run (/sports costs nothing). Credits
+  // spent outside this worker — a manual pull in an app, Diamond IQ's MLB
+  // props on GitHub — show up as a drop, and count against today too.
+  const r = await fetch(`${TOA}/sports?apiKey=${TOA_KEY}`);
+  const rem = Number(r.headers.get('x-requests-remaining'));
+  const used = Number(r.headers.get('x-requests-used'));
+  const newDay = l.day !== p.day || !l.at;
+  if (l.month !== p.month) l.bySite = {};
+  if (Number.isFinite(rem)) {
+    const drop = l.at && l.month === p.month ? l.remaining - rem : 0;
+    if (drop > 0 && !newDay) {
+      l.daySpent += drop;
+      l.bySite.other = (l.bySite.other ?? 0) + drop;
+    } else if (drop > 0) {
+      l.bySite.other = (l.bySite.other ?? 0) + drop;
+    }
+    l.remaining = rem;
+  }
+  if (Number.isFinite(used)) l.used = used;
+  l.month = p.month;
+  if (newDay) {
     l.day = p.day;
     l.dayStart = l.remaining;
     l.daySpent = 0;
-    l.at = now;
   }
+  l.at = now;
   return l;
 }
 

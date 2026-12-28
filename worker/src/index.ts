@@ -22,11 +22,14 @@ import type { ContestGame } from '../../src/types';
 import { checkOuts } from './outs';
 import { flushJB } from './jb/push';
 import { dkTick } from './jb/dk';
+import { scratchTick } from './jb/scratches';
 import { spreadsForFC } from './jb/odds';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
   VAPID_PRIVATE_KEY: string;
+  /** Optional: a GitHub token allowed to run Jaren's Bets' workflows, so grading and MLB pulls start on time. */
+  GH_TOKEN?: string;
 }
 
 const PUBLIC_KEY = 'BECeWIvWIQbyoo3WTaPFDrnHA1TnLc6wenFwiSdUNmbn5KvbLvMkTeLt0WuY6YGied1-zhvvrv35edrNgteIzY0';
@@ -360,11 +363,18 @@ export default {
     // only 50 outside calls, so the minutes take turns:
     //   :x2 and :x7  Jaren's Bets buys DraftKings lines that have come due
     //   :x3 and :x8  both sites' queues are sent
+    //   :04, :14, …  Jaren's Bets checks for late scratches (owner only)
     //   other        Fantasy Contests as before, then Jaren's Bets' queue if
     //                Fantasy Contests had nothing to send
-    const minute = new Date(Date.now()).getUTCMinutes() % 5;
+    const minuteOfHour = new Date(Date.now()).getUTCMinutes();
+    const minute = minuteOfHour % 5;
     if (minute === 2) {
-      ctx.waitUntil(dkTick().catch(() => null));
+      ctx.waitUntil(dkTick(Date.now(), env.GH_TOKEN).catch(() => null));
+      return;
+    }
+    //   :x4 (every ten minutes)  late scratches, owner only, then the queue
+    if (minuteOfHour % 10 === 4) {
+      ctx.waitUntil(scratchTick().catch(() => null).then(() => flushJB(keysOf(env)).catch(() => null)));
       return;
     }
     if (minute === 3) {

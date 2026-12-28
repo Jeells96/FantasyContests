@@ -13,7 +13,7 @@
  */
 import { getDoc, patchDoc, project, type Change } from '../firestore';
 import { JB, enqueueJB } from './push';
-import { readLedger, saveLedger, toaEvents, toaPaid, type Ledger } from './odds';
+import { allowanceToday, readLedger, saveLedger, toaEvents, toaPaid, type Ledger } from './odds';
 
 const NFLP = project('nflbets-45561', 'AIzaSyAznP57admgAtnJqnMu7uJ6WZYpYjrIP3g');
 
@@ -98,18 +98,74 @@ async function logPull(app: string, what: string, games: string, calls: number |
 async function noteCalls(app: 'nba' | 'hockey' | 'nfl', remaining: number): Promise<void> {
   await patchDoc('app_settings/dk_status', [[[app + 'Calls'], remaining], [[app + 'At'], Date.now()]] as Change[], undefined, JB);
 }
-async function announce(app: 'nba' | 'hockey' | 'nfl', name: string, games: string[]): Promise<void> {
-  if (!games.length) return;
-  const list = games.slice(0, 4).join(', ') + (games.length > 4 ? ` +${games.length - 4} more` : '');
+/**
+ * "Lines are in", saying the bets: one line per game, as the app would put it.
+ * Tapping opens that app's Bets.
+ */
+async function announce(app: 'nba' | 'hockey' | 'nfl', name: string, lines: string[]): Promise<void> {
+  if (!lines.length) return;
+  const shown = lines.slice(0, 6);
+  if (lines.length > shown.length) shown.push(`+${lines.length - shown.length} more game(s)`);
   await enqueueJB(`lines-${app}-${Date.now()}`, {
     kind: 'lines',
     app,
-    title: `DraftKings lines are in · ${name}`,
-    body: `${list}. Tap to see the picks against them.`,
-    url: 'index.html',
+    title: `${name} · DraftKings lines in` + (lines.length > 1 ? ` (${lines.length} games)` : ''),
+    body: shown.join('\n'),
+    url: `index.html#${app}`,
     tag: `lines-${app}`,
     createdAt: new Date().toISOString(),
   });
+}
+
+/** The app's published picks for today (nba/today, nhl/today), as stored. */
+interface Lock { cat: string; gm?: string; desc?: string; metric?: number }
+async function todaysLocks(path: string, date: string): Promise<Lock[]> {
+  try {
+    const d = await readJsonDoc(path);
+    return d && d.date === date && Array.isArray(d.locks) ? (d.locks as Lock[]) : [];
+  } catch {
+    return [];
+  }
+}
+const r1 = (x: number) => Math.round(x * 10) / 10;
+/** Too close to call from rounded numbers: give the numbers, not a side. */
+const CLOSE = 0.3;
+
+/**
+ * The Key's bets against these lines, by the app's own rules (dkUnitsFromRecord
+ * in nba.html): ML value only when its win % beats DraftKings' implied price by
+ * 3 points; the total and spread leans from its projected team points.
+ */
+export function nbaBetLine(gm: string, e: { mlHome: number | null; mlAway: number | null; spreadHome: number | null; total: number | null }, locks: Lock[]): string {
+  const [aw, hm] = gm.split('@');
+  const mine = locks.filter((l) => l.gm === gm);
+  const win = mine.find((l) => l.cat === 'winner');
+  const pts = (ab: string) => {
+    const l = mine.find((x) => x.cat === 'teamPts' && String(x.desc || '').startsWith(ab + ' points '));
+    const m = l && String(l.desc).match(/points ([\d.]+)/);
+    return m ? Number(m[1]) : null;
+  };
+  const ph = pts(hm), pa = pts(aw);
+  const bets: string[] = [];
+  if (win && win.metric != null && e.mlHome != null && e.mlAway != null) {
+    const ab = String(win.desc || '').replace(/^winner\s+/, '').trim();
+    const imp = (p: number) => (p < 0 ? -p / (-p + 100) : 100 / (p + 100));
+    const dk = imp(ab === hm ? e.mlHome : e.mlAway);
+    if (win.metric / 100 > dk + 0.03) bets.push(`${ab} ML (${win.metric}% vs DK ${Math.round(dk * 100)}%)`);
+  }
+  if (e.spreadHome != null && ph != null && pa != null) {
+    const margin = r1(ph - pa);
+    if (Math.abs(margin + e.spreadHome) >= CLOSE) {
+      const home = margin > -e.spreadHome;
+      bets.push(`${home ? hm : aw} ${sg(home ? e.spreadHome : -e.spreadHome)}`);
+    }
+  }
+  if (e.total != null && ph != null && pa != null) {
+    const tot = r1(ph + pa);
+    if (Math.abs(tot - e.total) >= CLOSE) bets.push(`${tot > e.total ? 'OVER' : 'UNDER'} ${e.total} (proj ${tot})`);
+  }
+  const dkLine = [e.spreadHome != null ? `${hm} ${sg(e.spreadHome)}` : '', e.total != null ? `O/U ${e.total}` : ''].filter(Boolean).join(', ');
+  return bets.length ? `${aw} @ ${hm}: ${bets.join(' · ')}` : `${aw} @ ${hm}: DK ${dkLine || 'lines'} (no edge to list)`;
 }
 
 const sg = (v: number | null | undefined) => (v == null ? '?' : (v > 0 ? '+' : '') + v);
@@ -131,21 +187,40 @@ function priceOf(m: Market | undefined, team: string): number | null {
 /* --------------------------------------------------------- ESPN slates -- */
 
 interface SlateGame {
+  id: string;
   start: number;
+  /** ESPN calls it final. */
+  done: boolean;
   home: { name: string; abbr: string };
   away: { name: string; abbr: string };
 }
-async function espnSlate(sportPath: string, day: string): Promise<SlateGame[]> {
+/** One read of each scoreboard per run, shared by buying and grading. */
+const slates = new Map<string, Promise<SlateGame[]>>();
+function espnSlate(sportPath: string, day: string): Promise<SlateGame[]> {
+  const key = sportPath + '|' + day;
+  if (!slates.has(key)) slates.set(key, readSlate(sportPath, day));
+  return slates.get(key)!;
+}
+async function readSlate(sportPath: string, day: string): Promise<SlateGame[]> {
   const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sportPath}/scoreboard?dates=${day.replace(/-/g, '')}`);
   if (!r.ok) throw new Error(`ESPN ${sportPath} ${r.status}`);
-  const j = (await r.json()) as { events?: { date?: string; competitions?: { competitors?: { homeAway: string; team: { displayName: string; abbreviation?: string; shortDisplayName?: string } }[] }[] }[] };
+  const j = (await r.json()) as {
+    events?: {
+      id?: string;
+      date?: string;
+      status?: { type?: { completed?: boolean } };
+      competitions?: { competitors?: { homeAway: string; team: { displayName: string; abbreviation?: string; shortDisplayName?: string } }[] }[];
+    }[];
+  };
   const out: SlateGame[] = [];
   for (const ev of j.events ?? []) {
     const cs = ev.competitions?.[0]?.competitors ?? [];
     const h = cs.find((c) => c.homeAway === 'home'), a = cs.find((c) => c.homeAway === 'away');
     if (!h || !a) continue;
     out.push({
+      id: String(ev.id ?? ''),
       start: ev.date ? Date.parse(ev.date) : 0,
+      done: ev.status?.type?.completed === true,
       home: { name: h.team.displayName, abbr: h.team.abbreviation || h.team.shortDisplayName || '?' },
       away: { name: a.team.displayName, abbr: a.team.abbreviation || a.team.shortDisplayName || '?' },
     });
@@ -229,7 +304,8 @@ async function buyNBA(l: Ledger, now: number, tried: Tried): Promise<string> {
   await noteCalls('nba', l.remaining);
   if (fresh.length) {
     await logPull('nba', fresh.length + ' game(s) · moneyline, spread, total', fresh.join(', '), l.remaining, detail);
-    await announce('nba', 'The Key', fresh.map((x) => x.replace('@', ' @ ')));
+    const locks = await todaysLocks('nba/today', date);
+    await announce('nba', 'The Key', fresh.map((gm) => nbaBetLine(gm, snap[gm] as Parameters<typeof nbaBetLine>[1], locks)));
   }
   return `NBA: ${fresh.length} new game(s) stored`;
 }
@@ -282,7 +358,13 @@ async function buyNHL(l: Ledger, now: number, tried: Tried): Promise<string> {
   await noteCalls('hockey', l.remaining);
   if (fresh.length) {
     await logPull('hockey', fresh.length + ' game(s) · moneyline, total, puck line', fresh.join(', '), l.remaining, detail);
-    await announce('hockey', 'Icing', fresh.map((x) => x.replace('@', ' @ ')));
+    // Icing's own game picks for these games, as it published them, beside the lines.
+    const locks = await todaysLocks('nhl/today', date);
+    await announce('hockey', 'Icing', detail.map((d, i) => {
+      const gm = fresh[i];
+      const picks = locks.filter((x) => x.gm === gm && ['winner', 'total', 'p1'].includes(x.cat)).map((x) => String(x.desc || '').replace(gm, '').trim()).filter(Boolean);
+      return `${d.g}: ` + (picks.length ? picks.slice(0, 3).join(' · ') + ' — DK ' : 'DK ') + d.l.filter((x) => !x.startsWith('Moneyline')).join(', ');
+    }));
   }
   return `NHL: ${fresh.length} new game(s) stored`;
 }
@@ -382,7 +464,14 @@ async function buyNFL(l: Ledger, now: number, tried: Tried): Promise<string> {
     await patchDoc('gridline/dkOdds', [[['fetchedAt'], now], [['reason'], 'auto'], [['byEvent'], byEvent]], undefined, NFLP);
     await noteCalls('nfl', l.remaining);
     await logPull('nfl', pulled.length + ' pull(s) · ' + sel.join(', '), pulled.join(', '), l.remaining, detail);
-    await announce('nfl', 'Gridline', [...new Set(pulled.map((x) => x.replace(' (props)', '')))]);
+    // Each game once: its spread and total, and how many props came with it.
+    const byGame = new Map<string, string[]>();
+    for (const d of detail) {
+      const g = d.g.replace(' · props', '');
+      const prev = byGame.get(g) ?? [];
+      byGame.set(g, d.g.endsWith('· props') ? [...prev, `${d.l.filter((x) => !/^(Moneyline|Spread|O\/U)/.test(x)).length} props`] : [...d.l.filter((x) => /^(Spread|O\/U)/.test(x)), ...prev]);
+    }
+    await announce('nfl', 'Gridline', [...byGame].map(([g, ls]) => `${g}: ${ls.join(', ')}`));
   }
   return `NFL: ${pulled.length} pull(s)` + (skips.length ? ' · skipped ' + skips.join('; ') : '');
 }
@@ -394,7 +483,82 @@ async function buyNFL(l: Ledger, now: number, tried: Tried): Promise<string> {
  * due. One league failing never stops the others. The result is written to
  * app_settings/dk_worker so the Board can show what the last run did.
  */
-export async function dkTick(now = Date.now()): Promise<Record<string, string>> {
+/* ------------------------------------------------- GitHub, on time -- */
+
+/**
+ * Jaren's Bets grades and buys MLB props in GitHub Actions, whose own schedule
+ * fires hours late. With a token (the worker secret GH_TOKEN, allowed to run
+ * workflows on Jeells96/Jarens-Bets) the worker starts them itself, at the
+ * moment they matter. GitHub's own schedules stay as the backstop.
+ */
+const REPO = 'Jeells96/Jarens-Bets';
+export async function runWorkflow(token: string, file: string): Promise<boolean> {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${file}/dispatches`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'jarens-push-worker', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+  return r.status === 204;
+}
+
+/** MLB's buy window is 10–60 min before first pitch (Diamond IQ's own rule); start the run with time to spare. */
+const MLB_START_BY_MS = 45 * 60000;
+
+async function onTime(token: string | undefined, flags: Record<string, unknown>, l: Ledger, now: number, tried: Tried): Promise<string> {
+  if (!token) return 'not set up — needs GH_TOKEN';
+  const date = ptDay(now);
+  const notes: string[] = [];
+  const once = async (key: string, file: string, why: string) => {
+    if (tried[key]) return;
+    const ok = await runWorkflow(token, file);
+    if (ok) tried[key] = now;
+    notes.push(`${ok ? 'ran' : 'FAILED to run'} ${file} (${why})`);
+  };
+  const finished = (games: SlateGame[]) => {
+    const todays = games.filter((g) => ptDay(g.start) === date);
+    return todays.length > 0 && todays.every((g) => g.done);
+  };
+  // Grade the moment a day's last game is final.
+  const leagues: [string, string, string][] = [['basketball/nba', 'grade_nba.yml', 'nba'], ['hockey/nhl', 'grade_hockey.yml', 'nhl'], ['football/nfl', 'grade_nfl.yml', 'nfl']];
+  const month = Number(date.slice(5, 7));
+  const mlbSeason = month >= 3 && month <= 11;
+  for (const [path, file, tag] of leagues) {
+    try {
+      if (finished(await espnSlate(path, date))) await once(`grade-${tag}-${date}`, file, `${tag.toUpperCase()} ${date} all final`);
+    } catch (e) {
+      notes.push(`${tag}: ${(e as Error).message}`);
+    }
+  }
+  if (mlbSeason) {
+    try {
+      const mlb = await espnSlate('baseball/mlb', date);
+      if (finished(mlb)) {
+        await once(`grade-mlb-${date}`, 'grade_premium.yml', `MLB ${date} all final`);
+        await once(`grade-mlbfree-${date}`, 'grade_free.yml', `MLB ${date} all final`);
+      }
+      // Diamond IQ buys each game's props once, in its window; start that run on time.
+      const due = mlb.filter((g) => !g.done && g.start > now + 10 * 60000 && g.start <= now + MLB_START_BY_MS && !tried[`mlbdk-${date}-${g.id}`]);
+      if (flags.premiumOn === false) notes.push('MLB props off in Board settings');
+      else if (due.length) {
+        const room = allowanceToday(l, now) - l.daySpent;
+        if (room < 3) {
+          notes.push(`MLB props skipped — today's odds budget has ${Math.max(0, room)} credit(s) left`);
+          l.lastSkip = `${new Date(now).toISOString()} jb MLB props: today's allowance spent`;
+        } else {
+          const key = `mlbdk-run-${date}-${due.map((g) => g.id).join('.')}`;
+          await once(key, 'dk_pull.yml', `${due.length} MLB game(s) entering the window`);
+          if (tried[key]) for (const g of due) tried[`mlbdk-${date}-${g.id}`] = now;
+        }
+      }
+    } catch (e) {
+      notes.push(`mlb: ${(e as Error).message}`);
+    }
+  }
+  return notes.length ? notes.join('; ') : 'nothing due';
+}
+
+export async function dkTick(now = Date.now(), ghToken?: string): Promise<Record<string, string>> {
+  slates.clear();
   const [flagsDoc, workerDoc] = await Promise.all([getDoc('app_settings/dk_auto', JB), getDoc('app_settings/dk_worker', JB)]);
   const flags = flagsDoc.data as Record<string, unknown>;
   const tried: Tried = {};
@@ -408,6 +572,7 @@ export async function dkTick(now = Date.now()): Promise<Record<string, string>> 
   await run('nfl', flags.nflOn !== false, () => buyNFL(l, now, tried));
   await run('nba', flags.nbaOn !== false, () => buyNBA(l, now, tried));
   await run('hockey', flags.hockeyOn !== false, () => buyNHL(l, now, tried));
+  await run('github', true, () => onTime(ghToken, flags, l, now, tried));
   await Promise.all([
     saveLedger(l),
     patchDoc('app_settings/dk_worker', [[['t'], now], [['out'], out], [['remaining'], l.remaining], [['daySpent'], l.daySpent], [['tried'], tried]], undefined, JB),

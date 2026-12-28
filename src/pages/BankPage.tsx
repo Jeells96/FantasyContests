@@ -85,7 +85,7 @@ export function BankPage() {
                       disabled={sent.has(idOf(debt))}
                       onClick={() => {
                         markSent(debt);
-                        void remindToPay(debt, myName);
+                        void remindToPay(debt, myName, venmoContest(debt));
                       }}
                     >
                       {sent.has(idOf(debt)) ? 'Reminder sent' : 'Send a reminder'}

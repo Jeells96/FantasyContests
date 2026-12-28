@@ -27,8 +27,12 @@ export interface FinalsContest {
 export const EARLIEST_END_MS = 90 * 60 * 1000;
 /** Past this, a game nobody can find a result for is taken to be over. */
 export const SURELY_OVER_MS = 8 * 60 * 60 * 1000;
-/** Contests that ended longer ago than this are not announced now. */
-export const TOO_LATE_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * Contests that ended longer ago than this are not announced now. Short on
+ * purpose: every contest in this span is read on each run, and Firebase's free
+ * allowance is shared with the app.
+ */
+export const TOO_LATE_MS = 12 * 60 * 60 * 1000;
 
 export const ESPN_PATHS: Record<string, string> = {
   nba: 'basketball/nba',

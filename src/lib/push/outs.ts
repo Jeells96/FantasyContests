@@ -60,10 +60,13 @@ export function teamsToCheck(
   checkedAt: Record<string, string> | undefined,
   now: number,
 ): { key: string; teamId: string; game: OutsGame }[] {
-  const recent = 4 * 60_000;
   return open
     .flatMap((game) => [game.home, game.away].map((team) => ({ key: `${game.sport}-${team.id}`, teamId: String(team.id), game })))
     .filter((team) => {
+      // Every few minutes once a ruling-out could open a swap; a quarter hour
+      // before that, when only a questionable tag is at stake. Each look reads
+      // every entry from Firebase, so the further-out checks are kept sparse.
+      const recent = inSubWindow(team.game as never, now) ? 4 * 60_000 : 15 * 60_000;
       const at = Date.parse(checkedAt?.[team.key] ?? '');
       return !Number.isFinite(at) || now - at >= recent;
     })

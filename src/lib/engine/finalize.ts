@@ -42,9 +42,16 @@ export async function finishContest(contest: Contest, players?: ContestPlayer[])
     if (!claimed) return false;
 
     for (const message of resultMessages(contest.name, rows, settlement)) {
+      // In a Venmo contest, whoever owes goes straight to the Pay button.
+      const owes = Boolean(contest.venmo && settlement?.owing.some((party) => party.key === message.to));
       await notifyPeople(
         [message.to],
-        { title: message.title, body: message.body, url: `contest/${contest.id}?go=board`, tag: `result-${contest.id}` },
+        {
+          title: message.title,
+          body: owes ? `${message.body} Tap to pay with Venmo.` : message.body,
+          url: owes ? 'me/bank' : `contest/${contest.id}?go=board`,
+          tag: `result-${contest.id}`,
+        },
         { kind: 'result' },
       );
     }

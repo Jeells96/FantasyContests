@@ -33,12 +33,12 @@ export async function markPaid(
 }
 
 /** The winner nudges someone who still owes them. */
-export async function remindToPay(debt: Debt, myName: string): Promise<void> {
+export async function remindToPay(debt: Debt, myName: string, venmo = false): Promise<void> {
   await notifyPeople(
     [debt.other.key],
     {
       title: 'Payment reminder',
-      body: `You owe ${myName} ${formatWager(debt.amount)} for ${debt.contestName}.`,
+      body: `You owe ${myName} ${formatWager(debt.amount)} for ${debt.contestName}.${venmo ? ' Tap to pay with Venmo.' : ''}`,
       url: 'me/bank',
       tag: `remind-${debt.contestId}`,
     },

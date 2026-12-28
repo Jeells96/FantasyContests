@@ -7,6 +7,8 @@ import { clearInbox, markInboxRead } from '../lib/push/inbox';
 import { Link } from 'react-router-dom';
 import { ChangeName } from '../components/ChangeName';
 import { ChevronRightIcon } from '../components/Icons';
+import { VenmoUsername } from '../components/VenmoUsername';
+import { listenPeople } from '../lib/people';
 import { useSession } from '../state/SessionContext';
 
 /** Who you are, how you are told about things, and the way into admin. */
@@ -14,6 +16,11 @@ export function ProfilePage() {
   const { identity, personKey, forgetName, isAdmin, uid } = useSession();
   const bank = useBank(uid, personKey);
   const [changing, setChanging] = useState(false);
+  const [myVenmo, setMyVenmo] = useState('');
+  useEffect(
+    () => (personKey ? listenPeople((people) => setMyVenmo(people[personKey]?.venmo ?? ''), () => undefined) : undefined),
+    [personKey],
+  );
   const { items, unread } = useInbox(personKey);
   // Freeze what was unread on arrival so the dots stay while they read.
   const seenBefore = useRef<string | null | undefined>(undefined);
@@ -85,6 +92,15 @@ export function ProfilePage() {
           </span>
         </Link>
       </div>
+
+      {personKey ? (
+        <>
+          <div className="settings-label">Getting paid</div>
+          <div className="card" style={{ marginBottom: 6 }}>
+            <VenmoUsername personKey={personKey} current={myVenmo} />
+          </div>
+        </>
+      ) : null}
 
       <div className="settings-label">Account</div>
       <div className="settings">

@@ -71,6 +71,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     reminderSentAt: data.reminderSentAt ?? null,
     nudgedAt: data.nudgedAt ?? null,
     lateEntry: data.lateEntry === true,
+    venmo: data.venmo === true,
     outs: (data.outs as Contest['outs']) ?? {},
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],

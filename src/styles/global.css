@@ -4014,3 +4014,41 @@ input::-webkit-date-and-time-value {
   justify-items: end;
   gap: 6px;
 }
+
+/* -------------------------------------------------------------- venmo -- */
+.venmo-name {
+  display: grid;
+  gap: 6px;
+}
+.venmo-name__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.venmo-name__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.venmo-name__row .input {
+  flex: 1;
+  min-width: 0;
+}
+.venmo-name__at {
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.venmo-pay {
+  display: inline-flex;
+  margin: 8px 0 2px;
+  background: #008cff;
+  border-color: #008cff;
+  color: #fff;
+  font-weight: 700;
+}
+.venmo-note {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}

@@ -1,3 +1,4 @@
+import { VenmoNote } from './VenmoNote';
 import { Link } from 'react-router-dom';
 import type { Contest, LeaderboardRow, Standing } from '../types';
 import { settle } from '../lib/engine/settlement';
@@ -77,6 +78,7 @@ export function WagerPrompt({
           </button>
         </span>
       </div>
+      {contest.venmo ? <VenmoNote betting={answer} /> : null}
     </div>
   );
 }

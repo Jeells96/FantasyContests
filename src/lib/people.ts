@@ -64,6 +64,8 @@ export interface Person {
   /** Devices that have carried this name. */
   deviceIds: string[];
   seenAt?: string;
+  /** Venmo username, so people who owe them can pay with one tap. */
+  venmo?: string;
 }
 
 
@@ -81,6 +83,7 @@ function peopleFromDoc(data: Record<string, unknown> | undefined): Record<string
       pools: Array.isArray(value.pools) ? value.pools.map(String) : [],
       deviceIds: Array.isArray(value.deviceIds) ? value.deviceIds.map(String) : [],
       seenAt: typeof value.seenAt === 'string' ? value.seenAt : undefined,
+      ...(typeof value.venmo === 'string' && value.venmo ? { venmo: value.venmo } : {}),
     };
   }
   return out;

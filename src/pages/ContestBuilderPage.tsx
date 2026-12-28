@@ -1,3 +1,4 @@
+import { venmoByDefault } from '../lib/venmo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Banner, Collapsible, Empty, KeyValue, Sheet, Spinner, SportPill, Toggle } from '../components/ui';
@@ -116,6 +117,8 @@ export function ContestBuilderPage() {
   const [chosenPool, setChosenPool] = useState<string | null>(null);
   const [wagerOn, setWagerOn] = useState(false);
   const [lateEntry, setLateEntry] = useState(false);
+  /** Null until the creator touches it: then it follows the group (on for Arctic). */
+  const [venmo, setVenmo] = useState<boolean | null>(null);
   const [wagerAmount, setWagerAmount] = useState(5);
   const [wagerNote, setWagerNote] = useState('');
 
@@ -204,6 +207,7 @@ export function ContestBuilderPage() {
         setNotes(contest.notes ?? '');
         setWagerOn(Boolean(contest.wager));
         setLateEntry(contest.lateEntry === true);
+        setVenmo(contest.venmo === true);
         setWagerAmount(contest.wager?.amount ?? 5);
         setWagerNote(contest.wager?.note ?? '');
         setDate(contest.lockTime.slice(0, 10));
@@ -379,6 +383,7 @@ export function ContestBuilderPage() {
         playerCount: pricing.players.length,
         notes: notes.trim(),
         lateEntry,
+        venmo: wagerOn && wagerAmount > 0 && venmoOn,
       };
 
       /*
@@ -474,6 +479,11 @@ export function ContestBuilderPage() {
       );
     }
   }
+
+  // Venmo is on by default for Arctic's contests, off for everyone else's.
+  const myGroupIds = groupPools(people[myKey]?.pools ?? [], pools);
+  const groupNow = chosenPool ?? existing?.poolIds?.[0] ?? (myGroupIds.length === 1 ? myGroupIds[0] : null);
+  const venmoOn = venmo ?? venmoByDefault(groupNow);
 
   // Someone in two groups has to say which one before publishing.
   const needsGroup =
@@ -785,9 +795,12 @@ export function ContestBuilderPage() {
                       onChange={(event) => setWagerNote(event.target.value)}
                     />
                   </div>
+                  <Toggle checked={venmoOn} onChange={setVenmo} label="Pay with Venmo" />
                   <p className="tiny faint" style={{ margin: 0 }}>
-                    Everyone joining is asked whether they are in, and can play without betting. Nothing is
-                    collected here — the contest keeps the tally and ticks off who has settled up.
+                    {venmoOn
+                      ? 'Whoever owes gets a button in Bank that opens Venmo with the winner and amount filled in.'
+                      : 'People settle up however they like.'}{' '}
+                    Everyone joining is asked whether they are in, and can play without betting.
                   </p>
                 </div>
               ) : null}

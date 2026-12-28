@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { VenmoUsername } from '../components/VenmoUsername';
+import { listenPeople, type Person } from '../lib/people';
+import { openVenmo } from '../lib/venmo';
 import { PaidToggle } from '../components/PaidToggle';
 import { useBank } from '../hooks/useBank';
 import { askToBeCheckedOff, markPaid, remindToPay } from '../lib/bank';
@@ -22,6 +25,13 @@ export function BankPage() {
   const markSent = (debt: Debt) => setSent((current) => new Set(current).add(idOf(debt)));
   // When they said they paid, shown as soon as they tap rather than after the save comes back.
   const [claimed, setClaimed] = useState<Record<string, string>>({});
+  // Venmo usernames, kept live so one saved here shows straight away.
+  const [people, setPeople] = useState<Record<string, Person>>({});
+  useEffect(() => listenPeople(setPeople, () => undefined), []);
+  const venmoContest = (debt: Debt) => contests.find((c) => c.id === debt.contestId)?.venmo === true;
+  const myVenmo = people[personKey]?.venmo ?? '';
+  // Owed money in a Venmo contest with no username to send it to: ask for one.
+  const needMyVenmo = !myVenmo && owedToMe.some((debt) => !debt.paid && venmoContest(debt));
 
   const owedTotal = owedToMe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
   const oweTotal = iOwe.filter((d) => !d.paid).reduce((sum, d) => sum + d.amount, 0);
@@ -44,6 +54,12 @@ export function BankPage() {
       </div>
 
       <div className="settings-label">Owed to you</div>
+      {needMyVenmo && personKey ? (
+        <div className="card" style={{ marginBottom: 10 }}>
+          <div className="bank-row__name" style={{ marginBottom: 6 }}>Add your Venmo so they can pay you</div>
+          <VenmoUsername personKey={personKey} current={myVenmo} compact />
+        </div>
+      ) : null}
       <div className="settings">
         {owedToMe.length === 0 ? (
           <div className="settings__row">
@@ -110,6 +126,27 @@ export function BankPage() {
                 ) : (
                   <>
                     <span className="settings__sub">Until {debt.other.name.split(' ')[0]} checks you off.</span>
+                    {venmoContest(debt) ? (
+                      people[debt.other.key]?.venmo ? (
+                        <button
+                          type="button"
+                          className="btn btn--sm venmo-pay"
+                          onClick={() =>
+                            openVenmo(
+                              people[debt.other.key]?.venmo ?? '',
+                              debt.amount,
+                              `${debt.contestName} · Jaren's Fantasy Contests`,
+                            )
+                          }
+                        >
+                          Pay {formatWager(debt.amount)} with Venmo
+                        </button>
+                      ) : (
+                        <span className="settings__sub">
+                          {debt.other.name.split(' ')[0]} hasn't added a Venmo username, so pay them outside the app.
+                        </span>
+                      )
+                    ) : null}
                     {debt.claimedAt || claimed[idOf(debt)] ? (
                       <span className="bank-row__claim">
                         You said you paid · {whenSaid(debt.claimedAt ?? claimed[idOf(debt)])}

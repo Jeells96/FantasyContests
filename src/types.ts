@@ -402,6 +402,8 @@ export interface Contest {
    * not started. Others' players show as each one's game starts.
    */
   lateEntry?: boolean;
+  /** Whoever owes pays the winner through Venmo, from a button in Bank. */
+  venmo?: boolean;
   /** Rostered players ruled out shortly before their game, by player id. */
   outs?: Record<string, import('./lib/engine/substitution').OutPlayer>;
   /** Newest first, capped; the contest's scoring feed. */

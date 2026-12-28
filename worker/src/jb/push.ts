@@ -65,6 +65,8 @@ interface Member {
   apps?: string[] | null;
   active?: boolean;
   paidUntil?: string;
+  /** Notifications are a plan feature: on unless the owner switched them off (false). */
+  notify?: boolean;
 }
 
 /** The key a member is filed under: their name, lower-case, punctuation folded. */
@@ -86,6 +88,13 @@ export function grantsFor(key: string, members: Member[], now: number): Set<stri
   if (m.active === false) return null;
   if (m.paidUntil && String(m.paidUntil) < todayPT(now)) return null;
   return Array.isArray(m.apps) ? new Set(m.apps) : 'all';
+}
+
+/** Switched off for this member on The Board's member list. The owner is never switched off. */
+export function notifyOff(key: string, members: Member[]): boolean {
+  if (OWNER_KEYS.includes(key)) return false;
+  const m = members.find((x) => x && x.name != null && memberKey(String(x.name)) === key);
+  return !!m && m.notify === false;
 }
 
 /** May this person be told this, given what they hold and what they asked for? */
@@ -149,7 +158,7 @@ export async function flushJB(keys: Keys, now = Date.now()): Promise<Record<stri
   for (const id of ids) {
     const item = claimed[id];
     if (!item || now - Date.parse(item.createdAt) > STALE_MS) continue;
-    const targets = Object.keys(subs).filter((key) => wants(key, item, prefs[key], grantsFor(key, members, now)));
+    const targets = Object.keys(subs).filter((key) => !notifyOff(key, members) && wants(key, item, prefs[key], grantsFor(key, members, now)));
     const records = targets.flatMap((key) =>
       Object.values(subs[key] ?? {})
         .filter((r): r is Sub => Boolean(r && r.endpoint))

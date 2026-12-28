@@ -149,6 +149,7 @@ export function RosterGrid({
                 {row.bonusPoints > 0 ? (
                   <span className="rg-split__bonus"> +{row.bonusPoints.toFixed(1)}</span>
                 ) : null}
+                <span className="faint"> · {contest.gameWinner.bonusPoints.toFixed(1)} each</span>
                 {row.totalPicks > row.decidedPicks ? (
                   <span className="faint"> · {row.totalPicks - row.decidedPicks} open</span>
                 ) : null}

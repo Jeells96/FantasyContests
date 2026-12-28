@@ -4081,3 +4081,11 @@ input::-webkit-date-and-time-value {
   color: var(--accent);
   text-decoration: underline;
 }
+
+.lb-pickvalue {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.lb-pickvalue strong {
+  color: var(--good);
+}

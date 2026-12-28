@@ -47,6 +47,13 @@ export function LeaderboardList({
         </button>
       )}
 
+      {/* What a pick is worth, said once where the totals are read. */}
+      {bonusPer > 0 ? (
+        <div className="lb-pickvalue">
+          Each correct spread pick: <strong className="num">+{bonusPer.toFixed(1)}</strong> points
+        </div>
+      ) : null}
+
       {showAll && locked ? (
         <RosterGrid rows={rows} contest={contest} pointDeltas={pointDeltas} onOpenPlayer={onOpenPlayer} />
       ) : null}
@@ -172,7 +179,7 @@ export function LeaderboardList({
                       <div style={{ marginTop: 10 }}>
                         <div className="eyebrow" style={{ marginBottom: 6 }}>
                           Spread picks · {row.correctPicks}/{row.decidedPicks} correct
-                          {row.bonusPoints > 0 ? ` · +${row.bonusPoints.toFixed(1)} pts` : ''}
+                          {row.bonusPoints > 0 ? ` · +${row.bonusPoints.toFixed(1)} pts (${bonusPer.toFixed(1)} each)` : ''}
                           {row.totalPicks > row.decidedPicks
                             ? ` · ${row.totalPicks - row.decidedPicks} to come`
                             : ''}

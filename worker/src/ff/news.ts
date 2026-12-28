@@ -43,6 +43,8 @@ const LEAGUE_NAME_MATCH = 'dynasty';
 const PER_QUERY = 70;
 /** Notifications per phone per hour; anything beyond becomes one "more news" note. */
 const PER_DEVICE = 3;
+/** Stories carried inside a grouped notification, so each lands in the phone's log (push payloads are capped at 4 KB). */
+const MORE_ITEMS = 8;
 /** Sends per run, well inside the free plan's 50 outside calls with the Sleeper calls above. */
 const MAX_SENDS = 30;
 
@@ -140,7 +142,7 @@ export async function ffNewsTick(keys: Keys, scheduledTime: number): Promise<Rec
     const seen = new Set<string>();
     const latest = mine.filter((s) => (seen.has(s.pid) ? false : (seen.add(s.pid), true)));
     const shown = latest.length > PER_DEVICE ? latest.slice(0, PER_DEVICE - 1) : latest;
-    const payloads = shown.map((s) => ({
+    const payloads: Record<string, unknown>[] = shown.map((s) => ({
       title: clip(s.title || `${s.name} news`, 80),
       body: clip(s.description || s.title, 180),
       url: `${SITE}?player=${s.pid}&news=1`,
@@ -149,12 +151,20 @@ export async function ffNewsTick(keys: Keys, scheduledTime: number): Promise<Rec
     }));
     if (latest.length > shown.length) {
       const rest = latest.slice(shown.length);
+      /* One notification for the rest, but it carries each story too (up to MORE_ITEMS,
+         kept short to fit a push), so the phone's alert log lists them one by one. */
       payloads.push({
         title: `News on ${rest.length} more of your players`,
-        body: clip(rest.map((s) => s.name).filter(Boolean).join(', '), 180),
+        body: clip(rest.map((s) => s.title || s.name).filter(Boolean).join(' · '), 180),
         url: `${SITE}?news=team`,
         icon: `${SITE}icon-192.png`,
         tag: 'ffnews-more',
+        items: rest.slice(0, MORE_ITEMS).map((s) => ({
+          title: clip(s.title || `${s.name} news`, 80),
+          body: clip(s.description || s.title, 120),
+          url: `${SITE}?player=${s.pid}&news=1`,
+          tag: `ffnews-${s.pid}`,
+        })),
       });
     }
     for (const payload of payloads) {

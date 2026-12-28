@@ -99,22 +99,43 @@ async function noteCalls(app: 'nba' | 'hockey' | 'nfl', remaining: number): Prom
   await patchDoc('app_settings/dk_status', [[[app + 'Calls'], remaining], [[app + 'At'], Date.now()]] as Change[], undefined, JB);
 }
 /**
- * "Lines are in": the notification counts the bets by kind ("2 moneyline
- * values · 3 spreads"); tapping it opens its own page listing every one.
+ * New DraftKings lines are announced ONLY with a bet worth making: one whose
+ * bet type the app has graded at the Super Locks bar (80%+ over 20+ graded, in
+ * its own published summary) and that passes the app's lock rule. Lines alone,
+ * or leans in bet types that haven't earned it, send nothing at all.
  */
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-async function announce(app: 'nba' | 'hockey' | 'nfl', name: string, games: number, groups: AlertGroup[]): Promise<void> {
+const BET_PCT = 0.8, BET_MIN_N = 20;   // the Board's SL_MIN_PCT / SL_MIN_N
+/** Bet types the app has graded at the bar, from its summary doc (nba/allTime, nhl/allTime). */
+async function provenCats(path: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  try {
+    const d = await readJsonDoc(path);
+    const cats = (d && d.cats) as Record<string, { hit?: number; n?: number }> | undefined;
+    for (const [k, c] of Object.entries(cats ?? {})) if (c && c.n && c.n >= BET_MIN_N && (c.hit ?? 0) / c.n >= BET_PCT) out.add(k);
+  } catch { /* unreadable summary: nothing is proven, nothing is sent */ }
+  return out;
+}
+async function lockTh(path: string, key: string, def: number): Promise<number> {
+  try {
+    const d = await readJsonDoc(path);
+    const v = d && (d.lockThresholds as Record<string, number> | undefined)?.[key];
+    return typeof v === 'number' ? v : def;
+  } catch { return def; }
+}
+async function announce(app: 'nba' | 'hockey' | 'nfl', name: string, groups: AlertGroup[]): Promise<void> {
   groups = groups.filter((g) => g.rows.length);
-  if (!games) return;
+  const bets = groups.reduce((n, g) => n + g.rows.length, 0);
+  if (!bets) return;   // no bet worth making: no notification
   const now = Date.now();
   const id = `lines-${app}-${now}`;
-  const title = `${name} · DraftKings lines in (${plural(games, 'game', 'games')})`;
-  await logAlert(id, { kind: 'lines', app, title, sub: 'Picks against the new DraftKings lines, by the app\u2019s own rules.', groups: groups.map((g) => ({ ...g, app })) }, now);
+  const title = `${name} · ${plural(bets, 'bet', 'bets')} on new DraftKings lines`;
+  await logAlert(id, { kind: 'lines', app, title, sub: `Bet types graded ${Math.round(BET_PCT * 100)}%+ all-time (min ${BET_MIN_N} graded).`, groups: groups.map((g) => ({ ...g, app })) }, now);
   await enqueueJB(id, {
     kind: 'lines',
     app,
     title,
-    body: groups.length ? groupSummary(groups) : 'No pick beats these lines.',
+    body: groupSummary(groups),
     url: alertUrl(id),
     tag: `lines-${app}`,
     createdAt: new Date(now).toISOString(),
@@ -149,7 +170,7 @@ export function nbaBetLine(gm: string, e: NbaLines, locks: Lock[]): string {
   return bets.length ? `${aw} @ ${hm}: ${bets.join(' · ')}` : `${aw} @ ${hm}: DK ${dkLine || 'lines'} (no edge to list)`;
 }
 /** The same bets, one per kind, for grouping. */
-export function nbaBets(gm: string, e: NbaLines, locks: Lock[]): { ml?: string; spread?: string; total?: string } {
+export function nbaBets(gm: string, e: NbaLines, locks: Lock[], mlTh = 0): { ml?: string; spread?: string; total?: string } {
   const [aw, hm] = gm.split('@');
   const mine = locks.filter((l) => l.gm === gm);
   const win = mine.find((l) => l.cat === 'winner');
@@ -160,7 +181,7 @@ export function nbaBets(gm: string, e: NbaLines, locks: Lock[]): { ml?: string; 
   };
   const ph = pts(hm), pa = pts(aw);
   const out: { ml?: string; spread?: string; total?: string } = {};
-  if (win && win.metric != null && e.mlHome != null && e.mlAway != null) {
+  if (win && win.metric != null && win.metric >= mlTh && e.mlHome != null && e.mlAway != null) {
     const ab = String(win.desc || '').replace(/^winner\s+/, '').trim();
     const imp = (p: number) => (p < 0 ? -p / (-p + 100) : 100 / (p + 100));
     const dk = imp(ab === hm ? e.mlHome : e.mlAway);
@@ -316,15 +337,21 @@ async function buyNBA(l: Ledger, now: number, tried: Tried): Promise<string> {
   await noteCalls('nba', l.remaining);
   if (fresh.length) {
     await logPull('nba', fresh.length + ' game(s) · moneyline, spread, total', fresh.join(', '), l.remaining, detail);
+    const proven = await provenCats('nba/allTime');
+    if (proven.has('dkML') || proven.has('dkSpread') || proven.has('dkTotal')) {
     const locks = await todaysLocks('nba/today', date);
-    const per = fresh.map((gm) => ({ g: gm.replace('@', ' @ '), b: nbaBets(gm, snap[gm] as NbaLines, locks) }));
-    const rows = (k: 'ml' | 'spread' | 'total') => per.filter((x) => x.b[k]).map((x) => `${x.b[k]} · ${x.g}`);
+    const dkTh = await lockTh('nba/lockcfg', 'dk', 0);
+    const per = fresh.map((gm) => ({ g: gm.replace('@', ' @ '), b: nbaBets(gm, snap[gm] as NbaLines, locks, dkTh) }));
+    // spread/total leans carry no chance here, so they count only while the app's DK bar is "any lean"
+    const ok = { ml: proven.has('dkML'), spread: proven.has('dkSpread') && dkTh <= 0, total: proven.has('dkTotal') && dkTh <= 0 };
+    const rows = (k: 'ml' | 'spread' | 'total') => (ok[k] ? per.filter((x) => x.b[k]).map((x) => `${x.b[k]} · ${x.g}`) : []);
     const ml = rows('ml'), spread = rows('spread'), total = rows('total');
-    await announce('nba', 'The Key', fresh.length, [
+    await announce('nba', 'The Key', [
       { label: plural(ml.length, 'moneyline value', 'moneyline values'), rows: ml },
       { label: plural(spread.length, 'spread side', 'spread sides'), rows: spread },
       { label: plural(total.length, 'over/under', 'overs/unders'), rows: total },
     ]);
+    }
   }
   return `NBA: ${fresh.length} new game(s) stored`;
 }
@@ -377,15 +404,15 @@ async function buyNHL(l: Ledger, now: number, tried: Tried): Promise<string> {
   await noteCalls('hockey', l.remaining);
   if (fresh.length) {
     await logPull('hockey', fresh.length + ' game(s) · moneyline, total, puck line', fresh.join(', '), l.remaining, detail);
-    // Icing's own game picks for these games, as it published them, beside the lines.
-    const locks = await todaysLocks('nhl/today', date);
-    const NAMES: Record<string, [string, string]> = { winner: ['winner', 'winners'], total: ['game total', 'game totals'], p1: ['1st-period pick', '1st-period picks'] };
-    const groups: AlertGroup[] = Object.entries(NAMES).map(([cat, [one, many]]) => {
+    // Icing's own published game picks for these games — only bet types graded at the bar.
+    const proven = await provenCats('nhl/allTime');
+    const NAMES: Record<string, [string, string]> = { winner: ['winner', 'winners'], dkML: ['moneyline value', 'moneyline values'], dkTotal: ['over/under', 'overs/unders'], dkPuck: ['puck line', 'puck lines'] };
+    const locks = Object.keys(NAMES).some((c) => proven.has(c)) ? await todaysLocks('nhl/today', date) : [];
+    const groups: AlertGroup[] = Object.entries(NAMES).filter(([cat]) => proven.has(cat)).map(([cat, [one, many]]) => {
       const rows = locks.filter((x) => x.cat === cat && fresh.includes(String(x.gm))).map((x) => `${String(x.desc || '').trim()} · ${String(x.gm).replace('@', ' @ ')}`);
       return { label: plural(rows.length, one, many), rows };
     });
-    groups.push({ label: plural(detail.length, 'game\u2019s DraftKings lines', 'games\u2019 DraftKings lines'), rows: detail.map((d) => `${d.g}: ${d.l.filter((x) => !x.startsWith('Moneyline')).join(', ')}`) });
-    await announce('hockey', 'Icing', fresh.length, groups);
+    await announce('hockey', 'Icing', groups);
   }
   return `NHL: ${fresh.length} new game(s) stored`;
 }
@@ -485,20 +512,7 @@ async function buyNFL(l: Ledger, now: number, tried: Tried): Promise<string> {
     await patchDoc('gridline/dkOdds', [[['fetchedAt'], now], [['reason'], 'auto'], [['byEvent'], byEvent]], undefined, NFLP);
     await noteCalls('nfl', l.remaining);
     await logPull('nfl', pulled.length + ' pull(s) · ' + sel.join(', '), pulled.join(', '), l.remaining, detail);
-    // Each game once: its spread and total, and how many props came with it.
-    const byGame = new Map<string, string[]>();
-    for (const d of detail) {
-      const g = d.g.replace(' · props', '');
-      const prev = byGame.get(g) ?? [];
-      byGame.set(g, d.g.endsWith('· props') ? [...prev, `${d.l.filter((x) => !/^(Moneyline|Spread|O\/U)/.test(x)).length} props`] : [...d.l.filter((x) => /^(Spread|O\/U)/.test(x)), ...prev]);
-    }
-    const games = [...byGame];
-    const lines = games.filter(([, ls]) => ls.some((x) => /^(Spread|O\/U)/.test(x))).map(([g, ls]) => `${g}: ${ls.filter((x) => /^(Spread|O\/U)/.test(x)).join(', ')}`);
-    const props = games.filter(([, ls]) => ls.some((x) => / props$/.test(x))).map(([g, ls]) => `${g}: ${ls.filter((x) => / props$/.test(x)).join(', ')}`);
-    await announce('nfl', 'Gridline', games.length, [
-      { label: plural(lines.length, 'game with spread + total', 'games with spread + total'), rows: lines },
-      { label: plural(props.length, 'game with player props', 'games with player props'), rows: props },
-    ]);
+    // No alert here: Gridline's bets against these lines reach people through Super Locks once graded at the bar.
   }
   return `NFL: ${pulled.length} pull(s)` + (skips.length ? ' · skipped ' + skips.join('; ') : '');
 }

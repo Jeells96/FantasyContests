@@ -29,7 +29,7 @@ export interface InviteSelection {
  * Everyone in your group is checked to start with, so publishing without
  * opening the list invites the whole group. Open it to uncheck anyone; what you
  * change is remembered for your next contest in that group. Sub-groups marked
- * off by default (Kids and spouses) start unchecked unless you are in them too.
+ * off by default (Wives) start unchecked unless you are in them too.
  *
  * Someone in two groups first says which group the contest is for.
  */

@@ -36,7 +36,7 @@ export interface Pool {
   name: string;
   /**
    * Set on a sub-group: its members are also in this (parent) group, and a
-   * contest is never for the sub-group itself. Kids and spouses sit inside Friends and
+   * contest is never for the sub-group itself. Wives sit inside Friends and
    * family this way.
    */
   parent?: string;
@@ -268,7 +268,7 @@ export function groupMembers(people: Record<string, Person>, groupId: string, my
  * Whether someone starts checked on a creator's invite list.
  *
  * Everyone in the group does, except members of a sub-group marked off by
- * default (Kids and spouses) — unless the creator is in that sub-group too.
+ * default (Wives) — unless the creator is in that sub-group too.
  */
 export function invitedByDefault(member: Person, creatorPools: string[], groupId: string, pools: Pool[]): boolean {
   return !pools.some(

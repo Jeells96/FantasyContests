@@ -204,3 +204,45 @@ export async function flushJB(keys: Keys, now = Date.now()): Promise<Record<stri
 export async function enqueueJB(id: string, item: OutboxItem): Promise<void> {
   await patchDoc(OUTBOX, [[['pending', id], item]], undefined, JB);
 }
+
+/* ------------------------------------------------------- the alert's page -- */
+
+/**
+ * Every alert keeps its full content in app_settings/notify_log, and its
+ * notification opens index.html#alert/<id>, where The Board shows exactly those
+ * bets, grouped. The notification itself only has to say how many of each.
+ */
+const LOG = 'app_settings/notify_log';
+const LOG_DAYS = 4;
+export interface AlertGroup {
+  /** "2 moneyline values" */
+  label: string;
+  /** App the group belongs to: its "Open in…" button. */
+  app?: string;
+  rows: string[];
+}
+export interface AlertEntry {
+  kind: Kind;
+  app?: string;
+  title: string;
+  /** One line under the title on the alert's page. */
+  sub?: string;
+  groups: AlertGroup[];
+}
+export const alertUrl = (id: string) => `index.html#alert/${encodeURIComponent(id)}`;
+export async function logAlert(id: string, entry: AlertEntry, now = Date.now()): Promise<void> {
+  const doc = (await getDoc(LOG, JB)).data as { items?: Record<string, string> };
+  const changes: Change[] = [[['items', id], JSON.stringify({ ...entry, t: now })]];
+  for (const [k, v] of Object.entries(doc.items ?? {})) {
+    let t = 0;
+    try { t = Number(JSON.parse(v).t) || 0; } catch { /* unreadable: drop it */ }
+    if (now - t > LOG_DAYS * 86400000) changes.push([['items', k], DELETE]);
+  }
+  await patchDoc(LOG, changes, undefined, JB);
+}
+/** "• 3 spreads" lines for the notification body. */
+export function groupSummary(groups: AlertGroup[], max = 6): string {
+  const lines = groups.slice(0, max).map((g) => `• ${g.label}`);
+  if (groups.length > max) lines.push(`+${groups.length - max} more`);
+  return lines.join('\n');
+}

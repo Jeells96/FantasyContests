@@ -1,59 +1,62 @@
 /**
- * Late scratches, for the owner only.
- *
- * Every ten minutes: today's published picks for The Key, Icing and Gridline,
- * against ESPN's injury report. A player in a pick who is now listed OUT is
- * flagged once, naming the picks that ride on him and ESPN's own note. Nothing
- * is changed in the picks or their grading; this only tells Jaren.
+ * Late scratches, for the owner only, and only on bets the owner is actually
+ * making: the ones ticked in My Bets (The Board copies that slip to
+ * app_settings/my_bets). Every ten minutes, a player in one of those bets who
+ * ESPN now lists OUT is flagged once, with the bets that ride on him and ESPN's
+ * note. Picks and grading are not touched.
  */
-import { getDoc, patchDoc, project } from '../firestore';
-import { JB, enqueueJB } from './push';
+import { getDoc, patchDoc } from '../firestore';
+import { JB, alertUrl, enqueueJB, logAlert, type AppKey } from './push';
 
-const NFLP = project('nflbets-45561', 'AIzaSyAznP57admgAtnJqnMu7uJ6WZYpYjrIP3g');
 const STATE = 'app_settings/scratch_state';
+const SLIP = 'app_settings/my_bets';
 
-interface Lock { cat: string; gm?: string; desc?: string }
+interface Bet { app: AppKey; desc: string; d?: string }
 interface Injury { status?: string; shortComment?: string; athlete?: { displayName?: string } }
 interface TeamInjuries { displayName?: string; injuries?: Injury[] }
 
-const SPORTS = [
-  { app: 'nba', name: 'The Key', espn: 'basketball/nba', doc: 'nba/today', maxAgeDays: 0 },
-  { app: 'hockey', name: 'Icing', espn: 'hockey/nhl', doc: 'nhl/today', maxAgeDays: 0 },
-  { app: 'nfl', name: 'Gridline', espn: 'football/nfl', doc: 'gridline/todayLocks', maxAgeDays: 6 },
-] as const;
+const SPORTS: Partial<Record<AppKey, { name: string; espn: string }>> = {
+  nba: { name: 'The Key', espn: 'basketball/nba' },
+  hockey: { name: 'Icing', espn: 'hockey/nhl' },
+  nfl: { name: 'Gridline', espn: 'football/nfl' },
+  mlb: { name: 'Diamond IQ', espn: 'baseball/mlb' },
+};
 
 function ptDay(ms: number): string {
   return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 }
 
-/** Today's picks, in either of the two shapes the apps store them. */
-async function picks(path: string, today: string, maxAgeDays: number): Promise<Lock[]> {
-  const d = (await getDoc(path, NFLP)).data as Record<string, unknown>;
-  let doc: { date?: string; locks?: unknown } = {};
-  if (typeof d.data === 'string') doc = JSON.parse(d.data);
-  else doc = { date: d.date as string, locks: typeof d.locks === 'string' ? JSON.parse(d.locks) : d.locks };
-  if (!doc.date || !Array.isArray(doc.locks)) return [];
-  const age = (Date.parse(today + 'T12:00:00Z') - Date.parse(String(doc.date) + 'T12:00:00Z')) / 86400000;
-  return age >= 0 && age <= maxAgeDays ? (doc.locks as Lock[]) : [];
-}
-
-/** A pick mentions the player by full name, as a whole word run. */
+/** A bet mentions the player by full name, as a whole word run. */
 export function mentions(desc: string, name: string): boolean {
   if (!name || name.length < 4) return false;
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[^A-Za-z])${esc}([^A-Za-z]|$)`).test(desc);
 }
 
+/** The owner's open bets, as The Board last copied them (ignored if a week stale). */
+async function mySlip(now: number): Promise<Bet[]> {
+  const d = (await getDoc(SLIP, JB)).data as { owner?: string };
+  try {
+    const s = JSON.parse(d.owner || '{}') as { at?: number; bets?: Bet[] };
+    if (!s.at || now - s.at > 7 * 86400000) return [];
+    return (s.bets ?? []).filter((b) => b && SPORTS[b.app] && b.desc);
+  } catch {
+    return [];
+  }
+}
+
 export async function scratchTick(now = Date.now()): Promise<string> {
+  const bets = await mySlip(now);
+  if (!bets.length) return 'no open bets in My Bets';
   const today = ptDay(now);
   const state = (await getDoc(STATE, JB)).data as Record<string, unknown>;
   const seen: Record<string, string> = {};
   for (const [k, v] of Object.entries((state.seen ?? {}) as Record<string, string>)) if (String(v) >= ptDay(now - 3 * 86400000)) seen[k] = String(v);
   const notes: string[] = [];
-  for (const s of SPORTS) {
+  for (const app of [...new Set(bets.map((b) => b.app))]) {
+    const s = SPORTS[app]!;
+    const mine = bets.filter((b) => b.app === app);
     try {
-      const locks = await picks(s.doc, today, s.maxAgeDays);
-      if (!locks.length) continue;
       const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${s.espn}/injuries`);
       if (!r.ok) throw new Error(`ESPN ${r.status}`);
       const teams = ((await r.json()) as { injuries?: TeamInjuries[] }).injuries ?? [];
@@ -61,29 +64,37 @@ export async function scratchTick(now = Date.now()): Promise<string> {
         for (const inj of t.injuries ?? []) {
           const who = inj.athlete?.displayName ?? '';
           if (String(inj.status).toLowerCase() !== 'out') continue;
-          const hit = locks.filter((l) => mentions(String(l.desc ?? ''), who));
+          const hit = mine.filter((b) => mentions(b.desc, who));
           if (!hit.length) continue;
-          const key = `${s.app}|${who}|${today}`.replace(/[^A-Za-z0-9|_-]+/g, '_');
+          const key = `${app}|${who}|${today}`.replace(/[^A-Za-z0-9|_-]+/g, '_');
           if (seen[key]) continue;
           seen[key] = today;
-          const list = hit.slice(0, 4).map((l) => `• ${String(l.desc ?? '').trim()}${l.gm ? ` (${l.gm})` : ''}`);
-          if (hit.length > 4) list.push(`+${hit.length - 4} more`);
-          await enqueueJB(`scratch-${key}-${now}`, {
-            kind: 'scratches',
-            app: s.app,
-            title: `⚠️ ${who} is OUT · ${s.name}`,
-            body: [`${hit.length} of today's picks ride on him:`, ...list, inj.shortComment ? `ESPN: ${inj.shortComment}` : ''].filter(Boolean).join('\n'),
-            url: `index.html#${s.app}`,
-            tag: `scratch-${s.app}`,
+          const id = `scratch-${key}-${now}`;
+          const title = `\u26a0\ufe0f ${who} is OUT \u00b7 ${s.name}`;
+          const label = hit.length === 1 ? '1 of your bets rides on him' : `${hit.length} of your bets ride on him`;
+          await logAlert(id, {
+            kind: 'scratches', app, title,
+            sub: `${t.displayName ? t.displayName + ' \u00b7 ' : ''}ESPN lists him out.`,
+            groups: [
+              { label, app, rows: hit.map((b) => b.desc) },
+              ...(inj.shortComment ? [{ label: 'ESPN\u2019s note', rows: [inj.shortComment] }] : []),
+            ],
+          }, now);
+          await enqueueJB(id, {
+            kind: 'scratches', app, title,
+            body: [label + ':', ...hit.slice(0, 3).map((b) => `\u2022 ${b.desc}`), hit.length > 3 ? `+${hit.length - 3} more` : ''].filter(Boolean).join('\n'),
+            url: alertUrl(id),
+            tag: `scratch-${app}`,
             createdAt: new Date(now).toISOString(),
           });
-          notes.push(`${s.app}: ${who}`);
+          notes.push(`${app}: ${who}`);
         }
       }
     } catch (e) {
-      notes.push(`${s.app}: ${(e as Error).message}`);
+      notes.push(`${app}: ${(e as Error).message}`);
     }
   }
-  await patchDoc(STATE, [[['seen'], seen], [['t'], now], [['last'], notes.join('; ') || 'nothing new']], undefined, JB);
-  return notes.join('; ') || 'nothing new';
+  const last = notes.join('; ') || `checked ${bets.length} open bet(s): nobody out`;
+  await patchDoc(STATE, [[['seen'], seen], [['t'], now], [['last'], last]], undefined, JB);
+  return last;
 }

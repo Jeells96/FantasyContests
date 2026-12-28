@@ -1,6 +1,7 @@
+import { Link } from 'react-router-dom';
 import type { Contest, LeaderboardRow, Standing } from '../types';
 import { settle } from '../lib/engine/settlement';
-import { formatWager, whenSaid } from '../lib/engine/wager';
+import { formatWager } from '../lib/engine/wager';
 
 /**
  * Asking whether someone is in on the money.
@@ -92,13 +93,11 @@ export function WagerSettlement({
   rows,
   standings,
   uid,
-  onTogglePaid,
 }: {
   contest: Contest;
   rows: LeaderboardRow[];
   standings: Standing[];
   uid: string;
-  onTogglePaid: (payerUid: string, paid: boolean) => void;
 }) {
   if (!contest.wager) return null;
   if (contest.wagerForgiven) {
@@ -168,36 +167,22 @@ export function WagerSettlement({
           {settled}/{owing.length} paid
         </span>
       </div>
-      <div className="list">
-        {owing.map((row) => {
-          const isPaid = paid.has(row.uid);
-          return (
-            <label key={row.uid} className={`owes${isPaid ? ' owes--paid' : ''}`}>
-              <input
-                type="checkbox"
-                checked={isPaid}
-                onChange={(event) => onTogglePaid(row.uid, event.target.checked)}
-              />
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <span className="owes__name">{row.displayName}</span>
-                {row.teamName ? <span className="tiny faint"> · {row.teamName}</span> : null}
-                {!isPaid && contest.paidClaims?.[row.uid] ? (
-                  <span className="bank-row__claim">Said they paid · {whenSaid(contest.paidClaims[row.uid])}</span>
-                ) : null}
-              </span>
-              <span className="owes__amount num">{formatWager(amount)}</span>
-            </label>
-          );
-        })}
-      </div>
-      <p className="tiny faint" style={{ margin: '8px 0 0' }}>
-        {formatWager(amount * (owing.length - settled))} still out of{' '}
-        {formatWager(amount * owing.length)}.
-        {leaderSatOut
-          ? ` You finished highest of everyone betting; ${leader.displayName} placed above you but was playing for fun.`
-          : ''}{' '}
-        Ticking someone off is just a note to yourself — no money moves through here.
-      </p>
+      {(() => {
+        const claimed = owing.filter((row) => !paid.has(row.uid) && contest.paidClaims?.[row.uid]).length;
+        return (
+          <p className="tiny muted" style={{ margin: '0 0 10px' }}>
+            {formatWager(amount * (owing.length - settled))} still out of {formatWager(amount * owing.length)}.
+            {claimed > 0 ? ` ${claimed} ${claimed === 1 ? 'says they have' : 'say they have'} paid.` : ''}
+            {leaderSatOut
+              ? ` You finished highest of everyone betting; ${leader.displayName} placed above you but was playing for fun.`
+              : ''}
+          </p>
+        );
+      })()}
+      {/* Who has paid is kept in one place: the Bank. */}
+      <Link to="/me/bank" className="btn btn--block">
+        Mark who paid in Bank
+      </Link>
     </div>
   );
 }

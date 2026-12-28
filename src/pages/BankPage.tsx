@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PaidToggle } from '../components/PaidToggle';
 import { useBank } from '../hooks/useBank';
 import { askToBeCheckedOff, markPaid, remindToPay } from '../lib/bank';
 import { formatWager, whenSaid } from '../lib/engine/wager';
@@ -77,16 +78,12 @@ export function BankPage() {
                 </span>
                 <span className="bank-row__side">
                   <span className="bank-row__amount num">{formatWager(debt.amount)}</span>
-                  <label className="bank-row__check">
-                    <input
-                      type="checkbox"
-                      checked={debt.paid}
-                      onChange={(event) => {
-                        if (contest) void markPaid(contest, debt.other.uid, event.target.checked, myName);
-                      }}
-                    />
-                    Paid
-                  </label>
+                  <PaidToggle
+                    paid={debt.paid}
+                    onChange={(paid) => {
+                      if (contest) void markPaid(contest, debt.other.uid, paid, myName);
+                    }}
+                  />
                 </span>
               </div>
             );

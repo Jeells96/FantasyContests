@@ -20,6 +20,7 @@ import { fetchSpreads } from '../../src/lib/providers/odds';
 import { keysForUids, linesMessage, newlyLined } from '../../src/lib/push/lines';
 import type { ContestGame } from '../../src/types';
 import { checkOuts } from './outs';
+import { checkFinals } from './finals';
 import { REMIND_BEFORE_MS, reminderDue, reminderMessage, reminderTargets, type ReminderContest } from '../../src/lib/push/reminders';
 
 interface Env {
@@ -303,7 +304,12 @@ export default {
   ): Promise<void> {
     // Its own five-minute job, with its own allowance of outside calls.
     if (event.cron === OUTS_CRON) {
-      ctx.waitUntil(checkOuts().catch(() => null));
+      // Contests that just ended first (a few calls at most), then ruled-out players.
+      ctx.waitUntil(
+        checkFinals()
+          .catch(() => 0)
+          .then(() => checkOuts().catch(() => null)),
+      );
       return;
     }
     // Reminders first, so the flush right after sends them.

@@ -26,8 +26,8 @@ import {
   type Roster,
 } from '../../src/lib/push/outs';
 
-/** Outside calls allowed per run, under the free plan's 50. */
-const CALLS = 45;
+/** Outside calls allowed per run, under the free plan's 50, after the finals check's share. */
+const CALLS = 35;
 /** Roster bytes read per run, to keep the run light. */
 const BYTES = 900_000;
 

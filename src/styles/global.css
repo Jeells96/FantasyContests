@@ -3985,3 +3985,32 @@ input::-webkit-date-and-time-value {
 .late-warning .invite__actions {
   margin-top: 4px;
 }
+
+/* ------------------------------------------------------- mark as paid -- */
+.paid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.paid-toggle__done {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--good);
+}
+.paid-toggle__undo {
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--text-faint);
+  text-decoration: underline;
+}
+.paid-toggle__mark {
+  white-space: nowrap;
+  border-color: var(--good);
+  color: var(--good);
+}
+.owes__side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}

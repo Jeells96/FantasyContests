@@ -11,7 +11,6 @@ import { PlayerSheet } from '../components/PlayerSheet';
 import { RosterPanel } from '../components/RosterPanel';
 import { WagerPrompt, WagerSettlement } from '../components/Wager';
 import { setLatePick, setWagerIn as saveWagerIn } from '../lib/db';
-import { markPaid } from '../lib/bank';
 import { phasesByGame } from '../lib/engine/phase';
 import { SalaryBar } from '../components/SalaryBar';
 import { ScoreOverlay } from '../components/ScoreOverlay';
@@ -1172,10 +1171,6 @@ export function ContestPage() {
                 rows={leaderboard}
                 standings={standings}
                 uid={uid}
-                onTogglePaid={(payer, paid) =>
-                  // Same as the Bank: ticking someone off tells them.
-                  void markPaid(contest, payer, paid, identity?.displayName ?? 'Someone').catch(() => undefined)
-                }
               />
             ) : null}
             <LeaderboardList

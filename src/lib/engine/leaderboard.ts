@@ -1,4 +1,4 @@
-import { applySubs } from './substitution';
+import { applySubs, withBackups } from './substitution';
 import { playerStarted } from './contestState';
 import type {
   Contest,
@@ -47,7 +47,8 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
   // frozen by then. A late pick is the one that counts for its game.
   const latePicksByUid = new Map(standings.map((s) => [s.uid, s.picks ?? {}]));
   // Swaps for players ruled out, also kept on the standing for the same reason.
-  const subsByUid = new Map(standings.map((s) => [s.uid, s.subs]));
+  // A backup whose player was ruled out counts as a swap.
+  const subsByUid = new Map(standings.map((s) => [s.uid, withBackups(s.subs, s.backups, contest.outs)]));
   /*
    * A pick is nobody else's business until its game starts.
    *
@@ -115,6 +116,9 @@ export function buildLeaderboard(input: LeaderboardInput): LeaderboardRow[] {
           salary: player ? effectiveSalary(player.salary, isCaptain, multiplier) : 0,
           ...(replaced.has(slot.id) ? { replaced: players.get(replaced.get(slot.id)!) ?? null } : {}),
           ...(player && !replaced.has(slot.id) && contest.outs?.[player.id] ? { out: true } : {}),
+          ...(player && !contest.outs?.[player.id] && contest.questionable?.[player.id]
+            ? { questionable: contest.questionable[player.id].status }
+            : {}),
           ...(hidden ? { hidden: true } : {}),
         });
       }

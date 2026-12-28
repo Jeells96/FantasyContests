@@ -10,6 +10,8 @@ import type { Contest, ContestInvite } from '../src/types';
 import { applySubs, inSubWindow, isRuledOut, swapCandidates, swapsOpen } from '../src/lib/engine/substitution';
 import { gameForListing, injuriesFromRoster, outMessage, outNoticesDue, rosterOf, teamsToCheck } from '../src/lib/push/outs';
 import { joinGroupByCode } from '../src/lib/groupJoin';
+import { isQuestionable, withBackups } from '../src/lib/engine/substitution';
+import { questionNoticesDue } from '../src/lib/push/outs';
 import { lateEntryOpen, playerStarted, rulesLockTime } from '../src/lib/engine/contestState';
 import { buildLeaderboard } from '../src/lib/engine/leaderboard';
 import { nudgeMessage, timeLeft } from '../src/components/RemindInvitees';
@@ -486,6 +488,26 @@ void (async () => {
     check('someone else\'s unstarted player stays hidden', lines.some((l) => l.hidden) && !lines.some((l) => l.player?.id === 'p-late'));
     const mine = buildLeaderboard({ contest, standings: standings as never, entries: entries as never, players, selfUid: 'u-other', locked: true });
     check('your own lineup is never hidden from you', (mine[0].lines ?? []).every((l) => !l.hidden));
+  }
+
+  // ---- questionable players and backups ----
+  {
+    check('day-to-day, questionable and doubtful are in doubt', ['Day-To-Day', 'Questionable', 'Doubtful'].every(isQuestionable) && !isQuestionable('Out'));
+    const backups = { s1: { for: 'p-q', in: 'p-b', at: '2026-12-28T10:00:00Z' } };
+    const none = withBackups(undefined, backups, {});
+    check('a backup does nothing while he is only questionable', !none || Object.keys(none).length === 0);
+    const outs = { 'p-q': { status: 'Out', at: '2026-12-28T12:00:00Z' } };
+    const merged = withBackups(undefined, backups, outs);
+    check('once he is ruled out the backup becomes a swap, timed to the ruling', merged?.s1?.in === 'p-b' && merged?.s1?.at === '2026-12-28T12:00:00Z');
+    const manual = withBackups({ s1: { out: 'p-q', in: 'p-m', at: '2026-12-28T12:30:00Z' } }, backups, outs);
+    check('a swap made by hand wins over the backup', manual?.s1?.in === 'p-m');
+    const now = Date.parse('2026-12-28T15:00:00Z');
+    const games = [{ id: 'g', sport: 'nba', startTime: '2026-12-28T18:00:00Z', state: 'pre', home: { id: 1 }, away: { id: 2 } }];
+    const rosters = new Map([['u1', { pids: new Set(['p-q']), salary: {} }], ['u2', { pids: new Set(['p-q']), salary: {} }]]);
+    const q = { 'p-q': { status: 'Questionable', name: 'Q Guy', gameId: 'g', at: '2026-12-28T14:00:00Z' } };
+    const due = questionNoticesDue(rosters, q, new Map([['u2', new Set(['p-q'])]]), {}, now, games);
+    check('only holders without a backup are told', due.length === 1 && due[0].uid === 'u1');
+    check('and only once', questionNoticesDue(rosters, q, new Map(), { 'u1|p-q': 'x', 'u2|p-q': 'x' }, now, games).length === 0);
   }
 
   // ---- joining a group from its QR code ----

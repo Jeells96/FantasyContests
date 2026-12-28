@@ -154,3 +154,88 @@ export function swapCandidates(
     .filter((player) => notStarted(gameOf(player, games), ctx.now))
     .sort((a, b) => (b.projection?.normalized ?? 0) - (a.projection?.normalized ?? 0));
 }
+
+/* ------------------------------------------------------------- backups --- */
+
+/** How long before a game a questionable tag is looked for and shown. */
+export const QUESTION_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+/** Statuses that leave a player's game in doubt. ESPN marks NBA ones "Day-To-Day". */
+export function isQuestionable(status: string | undefined): boolean {
+  return /^(questionable|doubtful|day-to-day|game ?time decision)$/i.test(String(status ?? '').trim());
+}
+
+/** A backup chosen for a doubtful player: comes in if he is ruled out. */
+export interface Backup {
+  /** The player in doubt. */
+  for: string;
+  /** Who comes in if he is ruled out. */
+  in: string;
+  at: string;
+}
+
+/**
+ * Backups whose player was ruled out become swaps, timed to when he was ruled
+ * out, so they follow exactly the swap rules. A swap made by hand for that slot
+ * wins over the backup.
+ */
+export function withBackups(
+  subs: Record<string, Substitution> | undefined,
+  backups: Record<string, Backup> | undefined,
+  outs: Record<string, OutPlayer> | undefined,
+): Record<string, Substitution> | undefined {
+  if (!backups || !outs) return subs;
+  const merged: Record<string, Substitution> = { ...(subs ?? {}) };
+  for (const [slotId, backup] of Object.entries(backups)) {
+    const out = outs[backup.for];
+    if (!out || merged[slotId]) continue;
+    // Chosen before he was ruled out, or it is just a swap made late.
+    const at = Date.parse(backup.at) <= Date.parse(out.at) ? out.at : backup.at;
+    merged[slotId] = { out: backup.for, in: backup.in, at };
+  }
+  return merged;
+}
+
+/** Players in this lineup whose game is in doubt and has not started. */
+export function doubtfulInLineup(
+  lineup: LineupSelection[],
+  ctx: {
+    questionable: Record<string, OutPlayer> | undefined;
+    outs: Record<string, OutPlayer> | undefined;
+    players: Map<string, ContestPlayer>;
+    games: ContestGame[];
+    now: number;
+  },
+): LineupSelection[] {
+  if (!ctx.questionable) return [];
+  const games = gameIndex(ctx.games);
+  return lineup.filter((line) => {
+    const player = ctx.players.get(line.playerId);
+    return Boolean(
+      player &&
+        ctx.questionable?.[line.playerId] &&
+        !ctx.outs?.[line.playerId] &&
+        notStarted(gameOf(player, games), ctx.now),
+    );
+  });
+}
+
+/**
+ * Who can back up `doubtful`: what a swap would allow, and only players whose
+ * game starts no earlier than his, so the backup is still free to come in when
+ * he is ruled out.
+ */
+export function backupCandidates(
+  doubtful: ContestPlayer,
+  slot: RosterSlot,
+  ctx: { players: ContestPlayer[]; games: ContestGame[]; taken: Set<string>; outs?: Record<string, OutPlayer>; questionable?: Record<string, OutPlayer>; now: number },
+): ContestPlayer[] {
+  const games = gameIndex(ctx.games);
+  const his = Date.parse(gameOf(doubtful, games)?.startTime ?? '');
+  return swapCandidates(doubtful, slot, ctx)
+    .filter((player) => !ctx.questionable?.[player.id])
+    .filter((player) => {
+      const start = Date.parse(gameOf(player, games)?.startTime ?? '');
+      return Number.isFinite(start) && (!Number.isFinite(his) || start >= his);
+    });
+}

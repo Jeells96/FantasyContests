@@ -25,9 +25,10 @@ import { ScoreStrip } from '../components/ScoreStrip';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { usePendingSpreads } from '../hooks/usePendingSpreads';
 import { useCopyableLineups, type CopyableLineup } from '../hooks/useCopyableLineups';
-import { joinContest, patchContest, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
+import { joinContest, patchContest, saveBackup, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
 import { SwapCard } from '../components/SwapCard';
-import { applySubs, swapsOpen } from '../lib/engine/substitution';
+import { applySubs, doubtfulInLineup, swapsOpen, withBackups } from '../lib/engine/substitution';
+import { BackupCard } from '../components/BackupCard';
 import { formatCountdown, formatDateTime, formatGameTime, lateEntryOpen, playerStarted } from '../lib/engine/contestState';
 import { buildLeaderboard } from '../lib/engine/leaderboard';
 import { formatMoney, validateEntry } from '../lib/engine/lineup';
@@ -295,14 +296,29 @@ export function ContestPage() {
   const countedLineup = useMemo(
     () =>
       contest && myEntry
-        ? applySubs(myEntry.lineup, myStanding?.subs, {
+        ? applySubs(myEntry.lineup, withBackups(myStanding?.subs, myStanding?.backups, contest.outs), {
             outs: contest.outs,
             players: playersById,
             games: contest.games,
             slots: contest.rosterSlots,
           }).lineup
         : [],
-    [contest, myEntry, myStanding?.subs, playersById],
+    [contest, myEntry, myStanding?.subs, myStanding?.backups, playersById],
+  );
+  // Players of yours whose game is in doubt: pick a backup for each.
+  const doubtful = useMemo(
+    () =>
+      contest && myEntry
+        ? doubtfulInLineup(countedLineup, {
+            questionable: contest.questionable,
+            outs: contest.outs,
+            players: playersById,
+            games: contest.games,
+            now: Date.now(),
+          })
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contest, myEntry, countedLineup, playersById, clock],
   );
   const openSwaps = useMemo(
     () =>
@@ -792,6 +808,14 @@ export function ContestPage() {
           {lateOpen ? (
             <div className="contest-lock">
               <strong>Late entry is open</strong> · players and picks from games not yet started
+              {contest.ownerId === uid || isAdmin ? (
+                <>
+                  {' · '}
+                  <button type="button" className="link-btn" onClick={() => void closeLateEntries(contest)}>
+                    Close it
+                  </button>
+                </>
+              ) : null}
             </div>
           ) : null}
           {status === 'open' ? (
@@ -844,6 +868,26 @@ export function ContestPage() {
             lineup={countedLineup}
             open={openSwaps}
             onSwap={swapOut}
+          />
+        ) : null}
+
+        {/* A player of yours is questionable: a backup comes in if he is ruled out. */}
+        {myEntry && doubtful.length > 0 ? (
+          <BackupCard
+            contest={contest}
+            players={players}
+            playersById={playersById}
+            lineup={countedLineup}
+            doubtful={doubtful}
+            backups={myStanding?.backups ?? {}}
+            onChoose={async (slotId, forId, inId) => {
+              try {
+                await saveBackup(contest.id, uid, slotId, inId ? { for: forId, in: inId, at: new Date().toISOString() } : null);
+                setToast({ tone: 'ok', text: inId ? `${playersById.get(inId)?.name ?? 'Your backup'} is your backup.` : 'Backup cleared.' })
+              } catch {
+                setToast({ tone: 'bad', text: 'Could not save that. Try again.' });
+              }
+            }}
           />
         ) : null}
 
@@ -1584,6 +1628,23 @@ const SPORT_NAME: Record<string, string> = { nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB
  * The creator's late-entry switch. Changeable until the contest's original
  * start; after that it shows how it was left.
  */
+/**
+ * End late entries partway through: every lineup locks now and everyone's
+ * players are shown. Spread picks are untouched — each stays open until its
+ * own game starts, as always.
+ */
+async function closeLateEntries(contest: import('../types').Contest): Promise<boolean> {
+  if (
+    !window.confirm(
+      'Close late entries? Nobody else can join, every lineup locks now, and everyone\'s players are shown. Spread picks stay open until each game starts.',
+    )
+  ) {
+    return false;
+  }
+  await patchContest(contest.id, { lateEntry: false });
+  return true;
+}
+
 function LateEntrySetting({ contest }: { contest: import('../types').Contest }) {
   const [busy, setBusy] = useState(false);
   const started = Date.now() >= Date.parse(contest.lockTime);
@@ -1595,12 +1656,36 @@ function LateEntrySetting({ contest }: { contest: import('../types').Contest }) 
         <span className="tiny faint">{on ? 'On' : 'Off'}</span>
       </div>
       {started ? (
-        <p className="tiny muted" style={{ margin: 0 }}>
-          {on
-            ? 'On: people can still join with players and picks from games that have not started.'
-            : 'Off: lineups locked when the first game started.'}{' '}
-          This can only be changed before the contest starts.
-        </p>
+        on && lateEntryOpen(contest) ? (
+          <>
+            <p className="tiny muted" style={{ margin: '0 0 10px' }}>
+              On: people can still join or change their lineup with players from games that have not started, and
+              everyone else's unstarted players stay hidden.
+            </p>
+            <button
+              type="button"
+              className="btn btn--block"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await closeLateEntries(contest);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Close late entries now
+            </button>
+          </>
+        ) : (
+          <p className="tiny muted" style={{ margin: 0 }}>
+            {on
+              ? 'Every game has started, so late entry is over.'
+              : 'Off: lineups are locked and everyone\'s players are shown.'}{' '}
+            Spread picks stay open until each game starts.
+          </p>
+        )
       ) : (
         <>
           <label className="toggle">

@@ -4,7 +4,7 @@
  * Pure: the notification worker does the fetching and calls these, and the
  * checks test them directly.
  */
-import { inSubWindow, type OutPlayer, type Substitution } from '../engine/substitution';
+import { inSubWindow, QUESTION_WINDOW_MS, type OutPlayer, type Substitution } from '../engine/substitution';
 
 interface Team {
   id: string | number;
@@ -151,5 +151,43 @@ export function outMessage(contestName: string, out: OutPlayer, salary?: number)
   return {
     title: `${out.name ?? 'A player of yours'} is out`,
     body: `Pick a replacement in ${contestName} before his game starts${money}.`,
+  };
+}
+
+/** Games close enough that a questionable tag matters: their backup can be picked now. */
+export function questionWindowGames(games: OutsGame[], now: number): OutsGame[] {
+  return games.filter((game) => {
+    if (!ROSTER_PATHS[game.sport] || game.state !== 'pre') return false;
+    const start = Date.parse(game.startTime);
+    return Number.isFinite(start) && now < start && start - now <= QUESTION_WINDOW_MS;
+  });
+}
+
+/** Everyone holding a doubtful player with no backup for him yet, not yet told. */
+export function questionNoticesDue(
+  rosters: Map<string, Roster>,
+  questionable: Record<string, OutPlayer>,
+  backedUp: Map<string, Set<string>>,
+  told: Record<string, unknown>,
+  now: number,
+  games: OutsGame[],
+): OutNotice[] {
+  const due: OutNotice[] = [];
+  for (const [uid, roster] of rosters) {
+    for (const pid of roster.pids) {
+      const doubt = questionable[pid];
+      if (!doubt || backedUp.get(uid)?.has(pid) || told[`${uid}|${pid}`]) continue;
+      const game = games.find((entry) => entry.id === doubt.gameId);
+      if (!game || Date.parse(game.startTime) <= now) continue;
+      due.push({ uid, pid, out: doubt, salary: roster.salary[pid] || undefined });
+    }
+  }
+  return due;
+}
+
+export function questionMessage(contestName: string, doubt: OutPlayer): { title: string; body: string } {
+  return {
+    title: `${doubt.name ?? 'A player of yours'} is ${doubt.status.toLowerCase()}`,
+    body: `Pick a backup in ${contestName}. If he's ruled out before his game, your backup comes in automatically.`,
   };
 }

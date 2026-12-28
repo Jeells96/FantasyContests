@@ -4052,3 +4052,32 @@ input::-webkit-date-and-time-value {
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
 }
+
+/* --------------------------------------------- questionable + backups -- */
+.swapcard__q,
+.rg-flag--q {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+}
+.swapcard__clear {
+  margin-top: 8px;
+  padding: 4px 0;
+  color: var(--text-dim);
+  text-decoration: underline;
+}
+.swapcard__pick--on {
+  border-color: var(--brand);
+}
+.link-btn {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+}

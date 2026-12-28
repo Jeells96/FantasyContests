@@ -19,6 +19,7 @@ import {
   writeBatch,
   type DocumentData,
   type Firestore,
+  deleteField,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -73,6 +74,7 @@ function contestFromDoc(id: string, data: DocumentData): Contest {
     lateEntry: data.lateEntry === true,
     venmo: data.venmo === true,
     outs: (data.outs as Contest['outs']) ?? {},
+    questionable: (data.questionable as Contest['questionable']) ?? {},
     invites: Array.isArray(data.invites) ? data.invites : [],
     inviteKeys: Array.isArray(data.inviteKeys) ? data.inviteKeys : [],
     sports: data.sports ?? [],
@@ -285,6 +287,20 @@ export async function saveSubstitution(
   await setDoc(doc(db, CONTESTS, contestId, STANDINGS, uid), { subs: { [slotId]: sub } }, { merge: true });
 }
 
+/** Choose (or clear, with null) the backup for a doubtful player. Kept on the standing, like swaps. */
+export async function saveBackup(
+  contestId: string,
+  uid: string,
+  slotId: string,
+  backup: import('./engine/substitution').Backup | null,
+): Promise<void> {
+  await setDoc(
+    doc(db, CONTESTS, contestId, STANDINGS, uid),
+    { backups: { [slotId]: backup ?? deleteField() } },
+    { merge: true },
+  );
+}
+
 /** Record whether this entrant is in on the money, before they have a lineup. */
 export async function setWagerIn(contestId: string, uid: string, wagerIn: boolean): Promise<void> {
   await setDoc(doc(db, CONTESTS, contestId, STANDINGS, uid), { wagerIn }, { merge: true });
@@ -431,6 +447,7 @@ export async function duplicateContest(
     reminderSentAt: _reminded,
     nudgedAt: _nudged,
     outs: _outs,
+    questionable: _questionable,
     lastSyncAt: _synced,
     finalizedAt: _finalized,
     ...rest

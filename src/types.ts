@@ -406,6 +406,8 @@ export interface Contest {
   venmo?: boolean;
   /** Rostered players ruled out shortly before their game, by player id. */
   outs?: Record<string, import('./lib/engine/substitution').OutPlayer>;
+  /** Rostered players listed questionable, doubtful or day-to-day close to their game. */
+  questionable?: Record<string, import('./lib/engine/substitution').OutPlayer>;
   /** Newest first, capped; the contest's scoring feed. */
   scoringLog?: ScoringLogEntry[];
   /** Real plays from the live feed, newest first. */
@@ -468,9 +470,13 @@ export interface Standing {
    * The leaderboard only honours a swap that follows the rules.
    */
   subs?: Record<string, import('./lib/engine/substitution').Substitution>;
+  /** Backups for doubtful players, by roster slot; they come in if he is ruled out. */
+  backups?: Record<string, import('./lib/engine/substitution').Backup>;
 }
 
 export interface LeaderboardPlayerLine {
+  /** His game is in doubt (questionable, doubtful, day-to-day). */
+  questionable?: string;
   slot: RosterSlot;
   player: ContestPlayer | null;
   rawPoints: number;

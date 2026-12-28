@@ -80,6 +80,11 @@ export function RosterGrid({
                           badge rather than the badge surviving alone. */}
                       {line.isCaptain ? <span className="rg-cpt">C</span> : null}
                       {line.out ? <span className="rg-flag rg-flag--out">OUT</span> : null}
+                      {line.questionable ? (
+                        <span className="rg-flag rg-flag--q" title={line.questionable}>
+                          Q
+                        </span>
+                      ) : null}
                       {line.replaced ? (
                         <span className="rg-flag" title={`Swapped in for ${line.replaced.name}, who was ruled out`}>
                           SUB

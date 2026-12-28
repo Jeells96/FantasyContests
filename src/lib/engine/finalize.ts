@@ -1,5 +1,6 @@
 import { claimFinalResult, getEntries, getPool, getStandings } from '../db';
 import { notifyPeople } from '../push/notify';
+import { loadPeople } from '../people';
 import { buildLeaderboard, toResults } from './leaderboard';
 import { resultMessages, settle, settlementKeys } from './settlement';
 import type { Contest, ContestPlayer } from '../../types';
@@ -41,15 +42,24 @@ export async function finishContest(contest: Contest, players?: ContestPlayer[])
     });
     if (!claimed) return false;
 
+    // A Venmo contest whose winner has no username yet: tell them to add one.
+    const winnerNeedsVenmo = Boolean(
+      contest.venmo && settlement && !(await loadPeople().catch(() => ({})) as Record<string, { venmo?: string }>)[settlement.winner.key]?.venmo,
+    );
     for (const message of resultMessages(contest.name, rows, settlement)) {
+      const winnerWithoutVenmo = winnerNeedsVenmo && message.to === settlement?.winner.key;
       // In a Venmo contest, whoever owes goes straight to the Pay button.
       const owes = Boolean(contest.venmo && settlement?.owing.some((party) => party.key === message.to));
       await notifyPeople(
         [message.to],
         {
           title: message.title,
-          body: owes ? `${message.body} Tap to pay with Venmo.` : message.body,
-          url: owes ? 'me/bank' : `contest/${contest.id}?go=board`,
+          body: owes
+            ? `${message.body} Tap to pay with Venmo.`
+            : winnerWithoutVenmo
+              ? `${message.body} Add your Venmo in Bank so they can pay you.`
+              : message.body,
+          url: owes || winnerWithoutVenmo ? 'me/bank' : `contest/${contest.id}?go=board`,
           tag: `result-${contest.id}`,
         },
         { kind: 'result' },

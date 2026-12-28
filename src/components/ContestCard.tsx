@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { Contest } from '../types';
-import { deriveStatus, formatCountdown, formatDateTime } from '../lib/engine/contestState';
+import { deriveStatus, formatCountdown, formatDateTime, lateEntryOpen } from '../lib/engine/contestState';
 
 /**
  * One contest in the list: its name, one line of detail, and when it locks.
@@ -21,6 +21,8 @@ export function ContestCard({
 }) {
   const status = deriveStatus(contest);
   const untilLock = Date.parse(contest.lockTime) - Date.now();
+  // Started, but there is still time to get in.
+  const lateOpen = !entered && status === 'live' && lateEntryOpen(contest);
   const sports = contest.sports.map((sport) => SPORT_LABEL[sport] ?? sport.toUpperCase()).join(' + ');
 
   return (
@@ -31,9 +33,10 @@ export function ContestCard({
           {sports} · {contest.games.length} {contest.games.length === 1 ? 'game' : 'games'} ·{' '}
           {contest.entrantCount} {contest.entrantCount === 1 ? 'entry' : 'entries'}
         </span>
-        {entered || openPicks > 0 ? (
+        {entered || openPicks > 0 || lateOpen ? (
           <span className="crow__flags">
             {entered ? <span className="crow__flag crow__flag--in">Entered</span> : null}
+            {lateOpen ? <span className="crow__flag crow__flag--todo">Late entry open</span> : null}
             {openPicks > 0 ? (
               <span className="crow__flag crow__flag--todo">
                 {openPicks} pick{openPicks === 1 ? '' : 's'} to make

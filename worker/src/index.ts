@@ -30,6 +30,8 @@ interface Env {
   VAPID_PRIVATE_KEY: string;
   /** Optional: a GitHub token allowed to run Jaren's Bets' workflows, so grading and MLB pulls start on time. */
   GH_TOKEN?: string;
+  /** The same token, as it was named in the dashboard. */
+  'GH-TOKEN'?: string;
 }
 
 const PUBLIC_KEY = 'BECeWIvWIQbyoo3WTaPFDrnHA1TnLc6wenFwiSdUNmbn5KvbLvMkTeLt0WuY6YGied1-zhvvrv35edrNgteIzY0';
@@ -369,7 +371,7 @@ export default {
     const minuteOfHour = new Date(Date.now()).getUTCMinutes();
     const minute = minuteOfHour % 5;
     if (minute === 2) {
-      ctx.waitUntil(dkTick(Date.now(), env.GH_TOKEN).catch(() => null));
+      ctx.waitUntil(dkTick(Date.now(), env.GH_TOKEN || env['GH-TOKEN']).catch(() => null));
       return;
     }
     //   :x4 (every ten minutes)  late scratches, owner only, then the queue

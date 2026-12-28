@@ -12,7 +12,7 @@
  * Every paid call goes through the shared budget (odds.ts).
  */
 import { getDoc, patchDoc, project, type Change } from '../firestore';
-import { JB, enqueueJB } from './push';
+import { JB, OWNER_KEY, enqueueJB } from './push';
 import { allowanceToday, readLedger, saveLedger, toaEvents, toaPaid, type Ledger } from './odds';
 
 const NFLP = project('nflbets-45561', 'AIzaSyAznP57admgAtnJqnMu7uJ6WZYpYjrIP3g');
@@ -492,13 +492,20 @@ async function buyNFL(l: Ledger, now: number, tried: Tried): Promise<string> {
  * moment they matter. GitHub's own schedules stay as the backstop.
  */
 const REPO = 'Jeells96/Jarens-Bets';
-export async function runWorkflow(token: string, file: string): Promise<boolean> {
+const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'jarens-push-worker', 'Content-Type': 'application/json' });
+
+/** Start a workflow on main. Returns GitHub's status: 204 = started. */
+export async function runWorkflow(token: string, file: string): Promise<number> {
   const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${file}/dispatches`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'jarens-push-worker', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: 'main' }),
+    method: 'POST', headers: ghHeaders(token), body: JSON.stringify({ ref: 'main' }),
   });
-  return r.status === 204;
+  return r.status;
+}
+
+/** Can this key still see the repo's workflows? (Free; GitHub keys expire.) */
+export async function checkKey(token: string): Promise<number> {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows?per_page=1`, { headers: ghHeaders(token) });
+  return r.status;
 }
 
 /** MLB's buy window is 10–60 min before first pitch (Diamond IQ's own rule); start the run with time to spare. */
@@ -508,11 +515,28 @@ async function onTime(token: string | undefined, flags: Record<string, unknown>,
   if (!token) return 'not set up — needs GH_TOKEN';
   const date = ptDay(now);
   const notes: string[] = [];
+  // Once a day: does GitHub still take the key? If not, tell the owner once and stop here.
+  if (!tried[`ghkey-${date}`]) {
+    const st = await checkKey(token);
+    if (st === 200) tried[`ghkey-${date}`] = now;
+    else {
+      if (!tried[`ghkey-alert-${date}`]) {
+        tried[`ghkey-alert-${date}`] = now;
+        await enqueueJB(`ghkey-${date}`, {
+          kind: 'test', to: [OWNER_KEY],
+          title: '\u26a0\ufe0f GitHub key needs replacing',
+          body: `GitHub refused the worker\u2019s key (HTTP ${st}) \u2014 it has probably expired. Grading still runs on its regular timers, just not the moment games end. Make a new fine-grained key (Jarens-Bets, Actions: read and write) and save it in Cloudflare as GH-TOKEN.`,
+          url: 'index.html', tag: 'ghkey', createdAt: new Date(now).toISOString(),
+        });
+      }
+      return `GitHub refused the key (HTTP ${st}) \u2014 replace GH-TOKEN`;
+    }
+  }
   const once = async (key: string, file: string, why: string) => {
     if (tried[key]) return;
-    const ok = await runWorkflow(token, file);
-    if (ok) tried[key] = now;
-    notes.push(`${ok ? 'ran' : 'FAILED to run'} ${file} (${why})`);
+    const st = await runWorkflow(token, file);
+    if (st === 204) tried[key] = now;
+    notes.push(st === 204 ? `ran ${file} (${why})` : `FAILED to run ${file} (HTTP ${st})`);
   };
   const finished = (games: SlateGame[]) => {
     const todays = games.filter((g) => ptDay(g.start) === date);

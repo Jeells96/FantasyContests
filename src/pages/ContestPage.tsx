@@ -25,6 +25,8 @@ import { ScoreStrip } from '../components/ScoreStrip';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { usePendingSpreads } from '../hooks/usePendingSpreads';
 import { useCopyableLineups, type CopyableLineup } from '../hooks/useCopyableLineups';
+import { useGrowingList } from '../hooks/useGrowingList';
+import { ScoringRules } from '../components/ScoringRules';
 import { joinContest, patchContest, saveBackup, saveEntry, saveEntryPick, saveSubstitution } from '../lib/db';
 import { SwapCard } from '../components/SwapCard';
 import { applySubs, doubtfulInLineup, swapsOpen, withBackups } from '../lib/engine/substitution';
@@ -37,7 +39,6 @@ import { isEligible, rosterSummary } from '../lib/engine/roster';
 import { markEntered, teamNameFor } from '../lib/identity';
 import { generateTeamName } from '../lib/teamName';
 import { captainEnabled, captainMultiplier, captainPremium } from '../lib/engine/captain';
-import { statMeta } from '../lib/stats';
 import { useSession } from '../state/SessionContext';
 import { SPORT_LABELS, type ContestPlayer, type LineupSelection, type Sport } from '../types';
 
@@ -457,6 +458,8 @@ export function ContestPage() {
     });
     return sorted;
   }, [rosterablePlayers, activeSlot, sportFilter, search, sortKey]);
+  // Drawn a page at a time as the list is scrolled; a new filter starts at the top.
+  const growing = useGrowingList(visiblePlayers.length, `${activeSlot?.id ?? ''}|${sportFilter}|${search}|${sortKey}`);
 
   if (!contest) {
     return (
@@ -1083,7 +1086,7 @@ export function ContestPage() {
                 </div>
 
                 <div className="list">
-                  {visiblePlayers.slice(0, 220).map((player) => (
+                  {visiblePlayers.slice(0, growing.shown).map((player) => (
                     <PlayerCard
                       key={player.id}
                       player={player}
@@ -1102,6 +1105,11 @@ export function ContestPage() {
                       }
                     />
                   ))}
+                  {growing.more ? (
+                    <div ref={growing.sentinel} className="list-more">
+                      <span className="spinner" />
+                    </div>
+                  ) : null}
                   {visiblePlayers.length === 0 ? (
                     <Empty title="No players match" hint="Clear the slot filter or search." />
                   ) : null}
@@ -1454,23 +1462,34 @@ function ContestInfo({
           <h2 style={{ fontSize: 15 }}>Games</h2>
           <span className="tiny faint">Locks at the first start</span>
         </div>
-        <div className="list">
-          {contest.games.map((game) => (
-            <div className="card card--tight" key={game.id}>
-              <div className="row row--between">
-                <span style={{ fontWeight: 700 }}>{game.shortName}</span>
-                <SportPill sport={game.sport} />
-              </div>
-              <div className="row row--between tiny muted" style={{ marginTop: 4 }}>
-                <span>{formatGameTime(game.startTime)}</span>
-                <span>
-                  {game.state === 'pre'
-                    ? 'Scheduled'
-                    : `${game.away.abbreviation} ${game.away.score ?? 0} – ${game.home.score ?? 0} ${game.home.abbreviation} · ${game.statusDetail}`}
-                </span>
-              </div>
-            </div>
-          ))}
+        {/* One line a game: who, the score once it has one, and when or how far along. */}
+        <div className="info-games">
+          {[...contest.games]
+            .sort((a, b) => a.startTime.localeCompare(b.startTime))
+            .map((game) => {
+              const started = game.state !== 'pre';
+              const awayWon = game.state === 'post' && (game.away.score ?? 0) > (game.home.score ?? 0);
+              const homeWon = game.state === 'post' && (game.home.score ?? 0) > (game.away.score ?? 0);
+              return (
+                <div className={`info-game${game.state === 'in' ? ' info-game--live' : ''}`} key={`${game.sport}-${game.id}`}>
+                  <span className="info-game__teams">
+                    <span className={awayWon ? 'info-game__won' : undefined}>
+                      {game.away.abbreviation}
+                      {started ? <span className="num"> {game.away.score ?? 0}</span> : null}
+                    </span>
+                    <span className="faint"> @ </span>
+                    <span className={homeWon ? 'info-game__won' : undefined}>
+                      {game.home.abbreviation}
+                      {started ? <span className="num"> {game.home.score ?? 0}</span> : null}
+                    </span>
+                  </span>
+                  {contest.sports.length > 1 ? <SportPill sport={game.sport} /> : null}
+                  <span className="info-game__when">
+                    {started ? game.statusDetail || (game.state === 'post' ? 'Final' : 'Live') : formatGameTime(game.startTime)}
+                  </span>
+                </div>
+              );
+            })}
         </div>
       </div>
 
@@ -1534,35 +1553,7 @@ function ContestInfo({
         <div className="section-title">
           <h2 style={{ fontSize: 15 }}>Scoring</h2>
         </div>
-        {contest.sports.map((sport) => {
-          const table = contest.scoring[sport];
-          if (!table) return null;
-          return (
-            <div key={sport} style={{ marginBottom: 12 }}>
-              <div className="eyebrow" style={{ marginBottom: 6 }}>
-                {SPORT_LABELS[sport]}
-              </div>
-              <table className="table-mini">
-                <tbody>
-                  {Object.entries(table.values).map(([key, value]) => (
-                    <tr key={key}>
-                      <td>{statMeta(sport, key).label}</td>
-                      <td className="num">{value}</td>
-                    </tr>
-                  ))}
-                  {Object.entries(table.tiers ?? {}).map(([key, tiers]) => (
-                    <tr key={key}>
-                      <td>{statMeta(sport, key).label}</td>
-                      <td className="num tiny">
-                        {tiers.map((tier) => `${tier.min}${tier.max === null ? '+' : `-${tier.max}`}: ${tier.points}`).join(' · ')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        })}
+        <ScoringRules contest={contest} />
       </div>
     </div>
   );

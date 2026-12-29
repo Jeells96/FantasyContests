@@ -165,7 +165,7 @@ export function ContestBuilderPage() {
     void loadContestDefaults().then((next) => {
       if (cancelled) return;
       setDefaults(next);
-      setSports(next.sports);
+      setSports(next.sports.slice(0, 1));
       setDays(next.days);
       setCaptainOn(next.captainEnabled);
       setCaptainX(next.captainMultiplier);
@@ -594,11 +594,10 @@ export function ContestBuilderPage() {
                     key={sport}
                     type="button"
                     className={`btn btn--sm${sports.includes(sport) ? ' btn--primary' : ''}`}
-                    onClick={() =>
-                      setSports((current) =>
-                        current.includes(sport) ? current.filter((s) => s !== sport) : [...current, sport],
-                      )
-                    }
+                    // One sport's schedule at a time: picking one switches the others off.
+                    // Games already picked stay picked.
+                    onClick={() => setSports([sport])}
+                    aria-pressed={sports.includes(sport)}
                   >
                     {SPORT_LABELS[sport]}
                   </button>
@@ -726,7 +725,12 @@ export function ContestBuilderPage() {
               <Empty title="No players yet" hint="Pick games first; the players come from them." />
             ) : null}
 
-            <RosterEditor slots={rosterSlots} sports={sports} onChange={setRosterSlots} />
+            {/* The slate's sports, not the schedule filter: a mixed slate is built one sport at a time. */}
+            <RosterEditor
+              slots={rosterSlots}
+              sports={selectedGames.length > 0 ? Array.from(new Set(selectedGames.map((game) => game.sport))) : sports}
+              onChange={setRosterSlots}
+            />
 
             <ScoringEditor scoring={scoring} onChange={setScoring} />
 

@@ -47,9 +47,17 @@ export function ContestCard({
       </span>
       <span className="crow__side">
         {status === 'live' ? (
-          <span className="crow__live">
-            <span className="dot dot--pulse" /> Live
-          </span>
+          <>
+            <span className="crow__live">
+              <span className="dot dot--pulse" /> Live
+            </span>
+            {/* How far through the slate, from the games the contest already carries. */}
+            {contest.games.length > 1 ? (
+              <span className="crow__sub num">
+                {contest.games.filter((game) => game.state === 'post').length}/{contest.games.length} final
+              </span>
+            ) : null}
+          </>
         ) : status === 'open' ? (
           <>
             <span className="crow__when num">{formatCountdown(untilLock)}</span>

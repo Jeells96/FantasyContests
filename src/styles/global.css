@@ -4089,3 +4089,92 @@ input::-webkit-date-and-time-value {
 .lb-pickvalue strong {
   color: var(--good);
 }
+
+.list-more {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0;
+}
+
+/* ------------------------------------------------------ info: game list -- */
+.info-games {
+  display: grid;
+}
+.info-game {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+.info-game + .info-game {
+  border-top: 1px solid var(--line-soft);
+}
+.info-game__teams {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.info-game__won {
+  font-weight: 900;
+}
+.info-game__when {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
+}
+.info-game--live .info-game__when {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------- scoring rules -- */
+.rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+.rules__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  min-width: 0;
+}
+.rules__label {
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.rules__pts {
+  flex: none;
+  font-weight: 700;
+  color: var(--good);
+}
+.rules__pts--neg {
+  color: var(--bad);
+}
+.rules__tiers {
+  margin-top: 12px;
+}
+.rules__tierlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rules__tier {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}

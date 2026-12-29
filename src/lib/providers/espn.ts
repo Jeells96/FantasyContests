@@ -301,6 +301,19 @@ export class EspnProvider implements SportProvider {
       getJson<any>(`${SITE}/${this.config.path}/teams/${job.team.id}/roster`, { cacheMs: 10 * 60_000 }),
     );
 
+    // ESPN's college roster page leaves players out (Miami's lists 100 of 121,
+    // without its top receiver). Its fuller roster lists everyone, so anyone
+    // missing is added from there. NFL and NBA roster pages are complete.
+    if (this.sport === 'ncaaf') {
+      progress('Checking college rosters for missing players…');
+      await mapLimitSettled(teamJobs, 2, async (job, index) => {
+        const roster = rosters[index];
+        if (!roster) return;
+        const extra = await missingCollegeAthletes(job.team.id, season, extractAthletes(roster)).catch(() => []);
+        if (extra.length > 0) roster.athletes = [...extractAthletes(roster), ...extra];
+      });
+    }
+
     const players: PoolPlayer[] = [];
     teamJobs.forEach((job, index) => {
       const roster = rosters[index];
@@ -960,6 +973,41 @@ const GAMELOG_FALLBACK: Partial<Record<Sport, Record<string, string>>> = {
     minutes: 'min',
   },
 };
+
+const CORE_CFB = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football';
+
+/**
+ * Players on a college team's full roster that its roster page left out, in
+ * the roster page's shape so the pool reads them the same way. The full
+ * roster gives only ids, so each missing player is one more lookup (about
+ * twenty a team), cached for an hour.
+ */
+async function missingCollegeAthletes(teamId: string, season: number, listed: any[]): Promise<any[]> {
+  const have = new Set(listed.map((athlete) => String(athlete?.id ?? '')));
+  const full = await getJson<any>(`${CORE_CFB}/seasons/${season}/teams/${teamId}/athletes?limit=300`, {
+    cacheMs: 60 * 60_000,
+  });
+  const ids: string[] = (full?.items ?? [])
+    .map((item: any) => /\/athletes\/(\d+)/.exec(String(item?.$ref ?? ''))?.[1])
+    .filter((id: string | undefined): id is string => Boolean(id) && !have.has(id as string));
+  if (ids.length === 0) return [];
+  const found = await mapLimitSettled(ids, 6, (id) =>
+    getJson<any>(`${CORE_CFB}/seasons/${season}/athletes/${id}`, { cacheMs: 60 * 60_000 }),
+  );
+  return found
+    .filter((athlete: any) => athlete?.id)
+    .map((athlete: any) => ({
+      id: String(athlete.id),
+      fullName: athlete.fullName,
+      displayName: athlete.displayName,
+      shortName: athlete.shortName,
+      jersey: athlete.jersey,
+      position: { abbreviation: athlete.position?.abbreviation ?? '' },
+      headshot: athlete.headshot?.href ? { href: athlete.headshot.href } : undefined,
+      status: { type: athlete.active === false ? 'inactive' : 'active' },
+      injuries: [],
+    }));
+}
 
 function extractAthletes(roster: any): any[] {
   const athletes = roster?.athletes;

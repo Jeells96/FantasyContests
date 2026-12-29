@@ -47,7 +47,7 @@ export function formatLine(value: number): string {
  * the number, which is a push — nobody wins it — so that is spelled out too.
  */
 export function requirementText(game: ContestGame, side: 'home' | 'away'): string {
-  if (!hasSpread(game)) return 'Pick the winner';
+  if (!hasSpread(game)) return 'Opens when the line posts';
   const value = spreadFor(game, side);
   if (value === 0) return 'Must win the game';
 

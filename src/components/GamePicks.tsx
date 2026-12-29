@@ -104,6 +104,14 @@ export function GamePicks({
               </div>
             ) : null}
 
+            {/* Said plainly to everyone: this one is not done, and they will be told when to come back. */}
+            {!withLine && pickOpen(game) && !readOnly ? (
+              <div className="nolines__notice">
+                <strong>Come back for this pick.</strong> Its line hasn't posted yet. You'll get a notification
+                when it does, and you can pick until the game starts.
+              </div>
+            ) : null}
+
             <div className="pick-grid">
               {(['away', 'home'] as const).map((side) => {
                 const team = side === 'home' ? game.home : game.away;

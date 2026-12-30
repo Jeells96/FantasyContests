@@ -12,6 +12,7 @@
  * history (inboxPlan), and the Web Push encryption checked against an
  * independent implementation (webpush).
  */
+import { fsRead } from './jb/fsread';
 import { sendPush, type PushSubscriptionRecord } from '../../src/lib/push/webpush';
 import { recipientsFor } from '../../src/lib/push/policy';
 import { inboxDocId, planInbox, type InboxItem } from '../../src/lib/push/inboxPlan';
@@ -299,7 +300,7 @@ const cors = {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(x: Promise<unknown>): void }): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     // The ping carries nothing: it only says "look at the queue now", so
@@ -335,6 +336,10 @@ export default {
       const headers = new Headers({ 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
       headers.set('Content-Type', upstream.headers.get('Content-Type') ?? 'application/json');
       return new Response(upstream.body, { status: upstream.status, headers });
+    }
+    // Jaren's Bets: the shared docs every phone reads, fetched once a minute per location.
+    if (url.pathname === '/jb/fs' && request.method === 'GET') {
+      return fsRead(url, ctx);
     }
     // Fantasy Contests' spreads, spent from the shared odds budget.
     if (url.pathname === '/odds/spreads' && request.method === 'GET') {

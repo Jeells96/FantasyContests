@@ -2,24 +2,32 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, usePa
 import { NameGate } from './components/NameGate';
 import { ChevronLeftIcon, PersonIcon, PlusCircleIcon, TrophyIcon } from './components/Icons';
 import { ProfilePage } from './pages/ProfilePage';
-import { NotificationsPage } from './pages/NotificationsPage';
 import { NotifyGate, useNotifyGate } from './components/NotifyGate';
-import { InboxPage } from './pages/InboxPage';
 import { useInbox } from './hooks/useInbox';
 import { useBank } from './hooks/useBank';
-import { BankPage } from './pages/BankPage';
 import { InvitePage } from './pages/InvitePage';
 import { InstallGate } from './components/InstallGate';
 import { isInstalled, takePendingPath } from './lib/install';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyPage } from './lib/lazyPage';
 import { startFresh } from './lib/push/inbox';
 import { joinGroupByCode } from './lib/groupJoin';
-import { AdminPage } from './pages/AdminPage';
-import { ContestBuilderPage } from './pages/ContestBuilderPage';
-import { ContestLivePage } from './pages/ContestLivePage';
 import { ContestPage } from './pages/ContestPage';
 import { HomePage } from './pages/HomePage';
 import { useSession } from './state/SessionContext';
+
+// Screens most people open rarely (or never) load when first opened, so the
+// app itself opens on less code. Home, contests, invites and Profile stay in.
+const AdminPage = lazyPage(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const ContestBuilderPage = lazyPage(() =>
+  import('./pages/ContestBuilderPage').then((m) => ({ default: m.ContestBuilderPage })),
+);
+const ContestLivePage = lazyPage(() => import('./pages/ContestLivePage').then((m) => ({ default: m.ContestLivePage })));
+const NotificationsPage = lazyPage(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const InboxPage = lazyPage(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const BankPage = lazyPage(() => import('./pages/BankPage').then((m) => ({ default: m.BankPage })));
 
 /** Screens that sit on the tab bar, rather than being somewhere you go into. */
 const TOP_LEVEL = new Set(['/', '/me']);
@@ -177,6 +185,13 @@ function InstalledApp() {
           <div className="empty">Loading…</div>
         </div>
       ) : (
+      <Suspense
+        fallback={
+          <div className="page">
+            <div className="empty">Loading…</div>
+          </div>
+        }
+      >
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/new" element={<ContestBuilderPage />} />
@@ -204,6 +219,7 @@ function InstalledApp() {
           }
         />
       </Routes>
+      </Suspense>
       )}
 
       {topLevel ? (
